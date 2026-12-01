@@ -204,16 +204,16 @@
 
   const positions = (selected) => Object.entries(POS).map(([k, v]) => opt(k, `${k} · ${v}`, selected)).join('');
 
-  register('pizarra', async (cid) => {
+  async function renderFormation(cid, host = $('#app')) {
     const team = st(cid);
-    if (!team || !club(cid)) { $('#app').innerHTML = '<div class="empty">Equipo inexistente en esta temporada.</div>'; return; }
+    if (!team || !club(cid)) { host.innerHTML = '<div class="empty">Equipo inexistente en esta temporada.</div>'; return; }
     const routeHash = location.hash, sid = S.sid;
-    $('#app').innerHTML = '<div class="loading">Cargando formación…</div>';
+    host.innerHTML = '<div class="loading">Cargando formación…</div>';
     const { data, error } = await U.client().from('season_teams').select('*').eq('season_id', sid).eq('club_id', cid).single();
-    if (location.hash !== routeHash || S.sid !== sid) return;
-    if (error) { $('#app').innerHTML = '<div class="empty">No se pudo cargar la formación. Volvé a intentarlo.</div>'; err(error); return; }
+    if (location.hash !== routeHash || S.sid !== sid || !host.isConnected) return;
+    if (error) { host.innerHTML = '<div class="empty">No se pudo cargar la formación. Volvé a intentarlo.</div>'; err(error); return; }
     if (!data || !Object.prototype.hasOwnProperty.call(data, 'tactics')) {
-      $('#app').innerHTML = pageHead('Formación', esc(club(cid).name)) + '<div class="alert warn">Falta habilitar la formación en la base de datos. El administrador debe aplicar el archivo 20261107_tactics.sql indicado en el README. Los datos actuales se conservan.</div>'; return;
+      host.innerHTML = pageHead('Formación', esc(club(cid).name)) + '<div class="alert warn">Falta habilitar la formación en la base de datos. El administrador debe aplicar el archivo 20261107_tactics.sql indicado en el README. Los datos actuales se conservan.</div>'; return;
     }
     team.tactics = data.tactics;
     const existing = team.tactics || {};
@@ -228,7 +228,7 @@
     const icon=name=>edit?'':readerIcon(name);
     const summaryTab=`<button type="button" data-tactics-tab="roles">${icon('notes')}${edit?'Roles y notas':'Resumen'}</button>`;
     const history=`Última modificación · <time id="tactics-last-change"></time>`;
-    $('#app').innerHTML = pageHead('Formación', esc(club(cid).name), `<a class="btn secondary" href="#/s/${sid}/equipo/${cid}">Ver equipo</a>${edit?'<button id="tactics-save" type="button">Guardar formación</button>':''}`) +
+    host.innerHTML = pageHead('Formación', esc(club(cid).name), `${host.id === 'app' ? `<a class="btn secondary" href="#/s/${sid}/equipo/${cid}">Ver equipo</a>` : ''}${edit?'<button id="tactics-save" type="button">Guardar formación</button>':''}`) +
       `${edit?`<div class="alert info tactics-history">${history}</div><p id="tactics-status" class="muted small" role="status"></p>`:''}
       <div class="tactics-layout tactics-interactive${edit?'':' tactics-reader'}">
         ${edit?'':`<div class="tactics-reader-history muted small">${icon('clock')}<span>${history}</span></div>`}
@@ -292,7 +292,9 @@
       $('#tactics-save').addEventListener('click', save);
       $('#tactics-instructions').addEventListener('input', (e) => { board.instructions = e.target.value; mark(); });
     }
-  });
+  }
+  U.renderFormation = renderFormation;
+  register('pizarra', cid => renderFormation(cid));
 
   function render() {
     const { lineup, bench, edit } = board;

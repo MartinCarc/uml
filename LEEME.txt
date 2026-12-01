@@ -1,17 +1,17 @@
-Formación interactiva · Corrección de estilos publicados
+UML · Mi equipo, Gimnasio y Mercado
 
-Reemplazá estos tres archivos juntos en tu repositorio de GitHub:
-- index.html, en la raíz.
-- styles.css, en la raíz.
-- tactics.js, dentro de js/.
+1. Descomprimí el ZIP.
+2. En la raíz del repositorio de GitHub, reemplazá index.html, styles.css y AGENTS.md.
+3. En la carpeta js del repositorio, reemplazá market.js, pages.js, tactics.js y community.js.
+4. Si podés, subí los archivos juntos en un mismo commit. index.html pide la nueva
+   versión de los estilos y scripts para que el navegador descargue los cambios.
+5. Cuando termine la publicación en Vercel, abrí Mi equipo y Mercado de pases.
 
-Si los editás desde GitHub, copiá el contenido completo de cada archivo.
-index.html apunta a una versión nueva de la hoja de estilos para que
-el navegador descargue los cambios en la próxima visita.
+Mi equipo abre en Resumen. Sponsor y Estadio están separados. Formación
+y Mis premios pueden abrirse desde el menú lateral de Mi equipo.
+Gimnasio muestra sesiones restantes, reglas y confirmación antes de entrenar.
+Mercado agrupa búsqueda y seguimiento y permite filtrar sus listados.
 
-Verificá que Vercel termine de publicar. Entrá a Formación y elegí un
-jugador en la cancha. Deberías ver el aro de selección, las etiquetas
-compactas y la cancha verde oscura del boceto.
-
-El ZIP también incluye la vista simplificada del simulador de la
-entrega anterior. Esta corrección no agrega ninguna migración de Supabase.
+Esta actualización no incluye SQL. No hace falta ejecutar ninguna consulta
+nueva en Supabase. Conserva los requisitos de base de datos de las versiones
+de Formación y Comunidad que ya están instaladas.

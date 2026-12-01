@@ -461,3 +461,67 @@ html[data-competition] .card.navy .kicker { color:var(--competition-nav-ink) !im
   .tactics-token-label { grid-template-columns:minmax(0,1fr); justify-items:center; gap:1px; padding:2px 4px; }
   .tactics-interactive .tactics-disc { width:29px; height:29px; }
 }
+
+/* Mi equipo, gimnasio y mercado de pases */
+.team-banner { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.team-banner .kicker { color:#b6cdf7; }
+.team-identity { gap:12px; }
+.team-identity h1, .market-heading { margin:0; }
+.team-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.team-metrics .stat { min-width:0; }
+.team-metrics .stat .v { overflow-wrap:anywhere; }
+.team-layout { display:grid; grid-template-columns:minmax(164px,.22fr) minmax(0,1fr); gap:14px; align-items:start; }
+.team-menu.card { padding:9px; }
+.team-menu-group + .team-menu-group { border-top:1px solid var(--line2); margin-top:6px; padding-top:6px; }
+.team-menu .kicker { margin:3px 8px; }
+.team-menu a { display:flex; align-items:center; gap:7px; padding:7px 8px; color:var(--navy); border-radius:7px; }
+.team-menu svg { flex:none; }
+.team-menu a:hover, .team-menu [aria-current="page"] { background:var(--tint); text-decoration:none; }
+.team-menu [aria-current="page"] { color:var(--blue); font-weight:700; }
+.team-content { min-width:0; }
+.team-overview, .gym-layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:start; gap:12px; }
+.team-facts { margin:0; }
+.team-facts > div + div { border-top:1px solid var(--line2); margin-top:7px; padding-top:7px; }
+.team-facts dt { font-size:12px; color:var(--muted); }
+.team-facts dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+.gym-side { min-width:0; }
+.gym-age { display:block; }
+.gym-player-table tr:has([aria-pressed="true"]) { background:var(--tint); }
+.gym-player-table [aria-pressed="true"] { background:var(--navy); color:#fff; }
+.market-sections { display:flex; flex-wrap:wrap; gap:8px 18px; margin-bottom:14px; }
+.market-sections .tabs { margin:3px 0 0; }
+.market-filters { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-bottom:12px; }
+.market-filters > div { display:grid; gap:4px; min-width:0; }
+.market-filters > div:first-child { flex:1 1 180px; }
+.market-filters select { max-width:100%; }
+.market-player-link { color:inherit; }
+.market-player-extra { display:none; }
+@media(min-width:920px) {
+  .team-menu { position:sticky; top:110px; }
+}
+@media(max-width:880px) {
+  .team-content .tactics-layout { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:720px) {
+  .team-layout { grid-template-columns:minmax(0,1fr); gap:4px; }
+  .team-menu { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+  .team-menu-group:first-child { grid-column:1/-1; }
+  .team-menu-group + .team-menu-group { border:0; margin:0; padding:0; }
+  .team-menu a { overflow-wrap:anywhere; }
+}
+@media(max-width:680px) {
+  .gym-layout { grid-template-columns:minmax(0,1fr); }
+  .gym-side { display:contents; }
+  .gym-side > :last-child { grid-row:1; }
+  .gym-layout .card { margin-bottom:0; }
+}
+@media(max-width:510px) {
+  .team-overview { grid-template-columns:minmax(0,1fr); }
+  .team-menu svg { display:none; }
+  .team-metrics { width:100%; }
+  .team-metrics .stat { padding:8px 6px; }
+  .team-metrics .stat .v { font-size:21px; }
+  .market-players :is(th,td), .gym-player-table :is(th,td) { padding-inline:4px; }
+  .market-players .market-column-wide { display:none; }
+  .market-player-extra { display:block; }
+}
