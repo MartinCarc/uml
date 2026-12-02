@@ -290,26 +290,79 @@
 
   U.stadiumCard = (c, showHeading = true) => `<section class="card">${showHeading ? '<h3>Estadio</h3>' : ''}${c.stadium_photo_url ? `<img class="stadium-photo mb" src="${esc(c.stadium_photo_url)}" alt="${esc(c.stadium_name || 'Estadio')}">` : '<div class="empty">Sin foto del estadio.</div>'}<h3>${esc(c.stadium_name || 'Estadio sin nombre')}</h3><p>Capacidad: <b>${Number(c.stadium_capacity).toLocaleString('es-AR')}</b> espectadores</p>${isAdmin() && !S.season.historical ? `<button class="sm secondary" onclick="A.clubModal('${c.id}')">Editar estadio</button>` : ''}</section>`;
 
-  register('equipo', async (cid) => {
-    const c = club(cid); if (!c) return ($('#app').innerHTML = '<div class="empty">Equipo inexistente.</div>');
-    const t = st(cid); const mine = S.myClub === cid; const canOffer = S.myClub && !mine && S.season.status === 'active';
-    const value = squad(cid).reduce((a, p) => a + Number(p.value ?? 0), 0);
-    const league = S.competitions.find((x) => x.kind === 'league' && compClubs(x.id).includes(cid)); const pos = league ? standings(league.id).find((r) => r.club_id === cid)?.pos : null;
-    const { data: tx } = await sb().from('transactions').select('*').eq('club_id', cid).eq('season_id', S.sid).order('created_at', { ascending: false }).limit(100);
-    let bal = Number(t?.budget || 0);
-    const ledger = (tx || []).map((x) => { const row = { ...x, bal }; bal -= Number(x.amount); return row; });
-    const sponsor = await U.sponsorCard(cid);
-    const recent = S.matches.filter((m) => m.status === 'played' && (m.home_club_id === cid || m.away_club_id === cid)).sort((a, b) => (b.played_seq || 0) - (a.played_seq || 0)).slice(0, 6);
-    $('#app').innerHTML = `
-      <div class="card navy"><div class="row" style="gap:18px">${crest(c, 'xl')}<div><h1 style="margin:0">${esc(c.name)}</h1><div class="muted">DT <b style="color:#fff">${esc(managerName(cid))}</b> · ${esc(c.stadium_name || 'Estadio')} (${Number(c.stadium_capacity).toLocaleString('es-AR')})${t?.tier === 2 ? ' · Championship' : ''}</div></div>
-        <div class="grid summary-stats"><div class="stat"><div class="v">${fmtM(t?.budget)}</div><div class="l">Presupuesto</div></div><div class="stat"><div class="v">${pos ?? '-'}°</div><div class="l">Posición</div></div><div class="stat"><div class="v">${squad(cid).length}/${cfg().squad_limit}</div><div class="l">Plantel</div></div><div class="stat"><div class="v">${fmtM(value)}</div><div class="l">Valor plantel</div></div></div></div></div>
-      <div class="grid c2">${sponsor}${U.stadiumCard(c)}</div>
-      <div class="card"><div class="row between mb"><h3 style="margin:0">Formación</h3><a class="btn sm secondary" href="#/s/${S.sid}/${mine ? 'mi-equipo/formacion' : 'pizarra/'+cid}">${!S.season.historical && S.season.status !== 'closed' && (mine || isAdmin()) ? 'Ver y editar formación' : 'Ver formación'}</a></div><p class="muted small">Consultá la formación actual publicada por el equipo.</p></div>
-      <div class="card"><div class="row between"><h3 style="margin:0">Plantel</h3>${mine ? `<a class="btn sm secondary" href="#/s/${S.sid}/mi-equipo/plantel">Gestionar mi equipo</a>` : ''}</div><div class="mt">${squadTable(cid, { actions: (p) => canOffer && !p.loan_from_club_id ? `<button class="sm" onclick="A.offerModal('${cid}','${p.id}')">Ofertar</button>` : '' })}</div></div>
-      <div class="grid c2">
-        <div class="card"><h3>Últimos partidos</h3>${recent.length ? recent.map((m) => U.matchRow(m, { scorers: false })).join('') : '<div class="empty">Sin partidos jugados.</div>'}</div>
-        <div class="card"><h3>Libro de caja</h3>${ledger.length ? `<div class="table-wrap"><table><tbody>${ledger.map((x) => `<tr><td class="muted tiny">${date(x.created_at)}</td><td class="small">${esc(x.description)}</td><td class="num money ${x.amount < 0 ? 'neg' : ''}">${x.amount >= 0 ? '+' : '−'}${fmtM(Math.abs(x.amount))}</td><td class="num muted tiny">${fmtM(x.bal)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sin movimientos.</div>'}</div>
-      </div>`;
+  const clubSections = [['resumen','Resumen'], ['plantel','Plantel'], ['formacion','Formación'], ['partidos','Partidos'], ['estadio','Estadio'], ['sponsor','Sponsor'], ['caja','Libro de caja']];
+
+  register('equipo', async (cid, section) => {
+    const app = $('#app');
+    const c = club(cid);
+    if (!c) { app.innerHTML = '<div class="empty">Equipo inexistente.</div>'; return; }
+    const t = st(cid), season = S.season, sid = S.sid, hash = location.hash;
+    const tab = clubSections.some(([key]) => key === section) ? section : 'resumen';
+    const mine = S.myClub === cid;
+    const canOffer = S.myClub && !mine && season.status === 'active' && !season.historical;
+    const offer = p => canOffer && !p.loan_from_club_id ? `<button class="sm" onclick="A.offerModal('${cid}','${p.id}')">Ofertar</button>` : '';
+    const roster = squad(cid);
+    const value = roster.reduce((total, p) => total + Number(p.value ?? 0), 0);
+    const league = S.competitions.find(x => x.kind === 'league' && compClubs(x.id).includes(cid));
+    const pos = league ? standings(league.id).find(r => r.club_id === cid)?.pos : null;
+    const link = (key = 'resumen') => `#/s/${sid}/equipo/${cid}${key === 'resumen' ? '' : '/'+key}`;
+    const stat = (label, amount) => `<div class="stat"><div class="v">${amount}</div><div class="l">${label}</div></div>`;
+
+    app.innerHTML = `<div class="club-profile">
+      <p class="muted small club-crumb"><a href="#/s/${sid}/equipos">Equipos</a> / ${esc(c.name)}</p>
+      <header class="card navy team-banner club-banner">
+        <div class="row team-identity">${crest(c, 'xl')}<div><h1>${esc(c.name)}</h1><div class="muted">DT <b>${esc(managerName(cid))}</b>${c.stadium_name ? ' · '+esc(c.stadium_name) : ''}${t?.tier === 2 ? ' · Championship' : ''}</div></div></div>
+        <div class="club-metrics">${stat('Posición', pos == null ? '—' : pos+'°')}${stat('Plantel', roster.length+'/'+cfg().squad_limit)}${stat('Valor plantel', fmtM(value))}${stat('Presupuesto', fmtM(t?.budget))}</div>
+      </header>
+      <nav class="club-sections" aria-label="Secciones del club">${clubSections.map(([key,label]) => `<a class="btn sm ${key === tab ? '' : 'secondary'}" href="${link(key)}"${key === tab ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+      <div id="club-content"></div></div>`;
+    const host = $('#club-content');
+    const current = () => host.isConnected && location.hash === hash && S.sid === sid;
+    const render = html => { if (current()) host.innerHTML = html; };
+
+    if (tab === 'formacion') {
+      return U.renderFormation(cid,host);
+    }
+    if (tab === 'estadio') {
+      render(U.stadiumCard(c));
+      return;
+    }
+    if (tab === 'sponsor') {
+      render('<div class="loading">Cargando sponsor…</div>');
+      render(await U.sponsorCard(cid));
+      return;
+    }
+    if (tab === 'caja') {
+      render('<div class="loading">Cargando libro de caja…</div>');
+      const { data, error } = await sb().from('transactions').select('*').eq('club_id', cid).eq('season_id', sid).order('created_at', { ascending:false }).limit(100);
+      if (error) { render('<div class="alert warn">No se pudo cargar el libro de caja. Volvé a intentarlo.</div>'); return; }
+      let balance = Number(t?.budget || 0);
+      const rows = (data || []).map(x => { const row = {...x, bal:balance}; balance -= Number(x.amount); return row; });
+      render(`<section class="card"><h2>Libro de caja</h2>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Monto</th><th class="num">Saldo</th></tr></thead><tbody>${rows.map(x => `<tr><td class="muted small">${date(x.created_at)}</td><td>${esc(x.description)}</td><td class="num money ${x.amount < 0 ? 'neg' : ''}">${x.amount >= 0 ? '+' : '−'}${fmtM(Math.abs(x.amount))}</td><td class="num muted">${fmtM(x.bal)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sin movimientos.</div>'}</section>`);
+      return;
+    }
+    if (tab === 'plantel') {
+      render(`<section class="card"><div class="row between mb"><h2 class="club-section-title">Plantel</h2>${mine ? `<a class="btn sm secondary" href="#/s/${sid}/mi-equipo/plantel">Gestionar mi equipo</a>` : ''}</div>${squadTable(cid, canOffer ? { actions:offer } : {})}</section>`);
+      return;
+    }
+
+    const recent = S.matches.filter(m => m.status === 'played' && (m.home_club_id === cid || m.away_club_id === cid)).sort((a,b) => (b.played_seq || 0)-(a.played_seq || 0));
+    const matches = (limit, summary = false) => `<section class="card"><div class="row between mb"><h2 class="club-section-title">Últimos partidos</h2>${summary ? `<a class="btn sm secondary" href="${link('partidos')}">Ver partidos</a>` : ''}</div>${recent.length ? recent.slice(0,limit).map(m => U.matchRow(m,{scorers:false})).join('') : '<p class="muted small">Sin partidos jugados.</p>'}</section>`;
+    if (tab === 'partidos') { render(matches(6)); return; }
+
+    const featured = roster.slice(0,3);
+    const hasLineup = !!t?.tactics?.lineup?.length;
+    render(`<div class="club-overview">
+      <section class="card"><div class="row between mb"><h2 class="club-section-title">Plantel</h2><a class="btn sm secondary" href="${link('plantel')}">Ver plantel</a></div>
+        ${featured.length ? featured.map(p => `<div class="club-player-preview"><div class="club-player-main">
+          <div class="row club-player-name"><a href="#/s/${sid}/jugador/${p.id}"><b>${U.playerLabel(p)}</b></a>${U.positionBadge(p.position)} ${sancBadges(p.id)}</div>
+          <small class="muted">${p.age == null ? '' : p.age+' años · '}Media ${U.rating(p.overall,true)} · Valor ${p.value == null ? '—' : fmtM(p.value)}</small>
+          </div>${offer(p)}</div>`).join('') : '<p class="muted small">Plantel vacío.</p>'}
+      </section>
+      <section class="card"><h2>Formación</h2><div class="club-formation-preview">
+        <span>${hasLineup ? `${t.tactics.lineup.length}/11 titulares · ${t.tactics.bench?.length ?? 0}/12 suplentes` : 'Sin titulares guardados'}${t?.tactics?.favorite?.scheme ? ' · '+esc(t.tactics.favorite.scheme) : ''}</span></div>
+        <a class="btn sm secondary" href="${link('formacion')}">Ver formación</a>${mine ? ` <a class="btn sm secondary" href="#/s/${sid}/mi-equipo/formacion">Gestionar formación</a>` : ''}</section>
+    </div>${matches(2,true)}`);
   });
   function squadTable(cid, opts = {}) {
     const ps = squad(cid); if (!ps.length) return '<div class="empty">Plantel vacío.</div>';

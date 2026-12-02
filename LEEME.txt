@@ -1,17 +1,14 @@
-UML · Mi equipo, Gimnasio y Mercado
+UML · Resumen del club
 
 1. Descomprimí el ZIP.
-2. En la raíz del repositorio de GitHub, reemplazá index.html, styles.css y AGENTS.md.
-3. En la carpeta js del repositorio, reemplazá market.js, pages.js, tactics.js y community.js.
-4. Si podés, subí los archivos juntos en un mismo commit. index.html pide la nueva
-   versión de los estilos y scripts para que el navegador descargue los cambios.
-5. Cuando termine la publicación en Vercel, abrí Mi equipo y Mercado de pases.
+2. En la raíz de GitHub, reemplazá index.html, styles.css y AGENTS.md.
+3. Dentro de la carpeta js, reemplazá pages.js.
+4. Subí los cambios juntos y esperá a que Vercel termine de publicar.
 
-Mi equipo abre en Resumen. Sponsor y Estadio están separados. Formación
-y Mis premios pueden abrirse desde el menú lateral de Mi equipo.
-Gimnasio muestra sesiones restantes, reglas y confirmación antes de entrenar.
-Mercado agrupa búsqueda y seguimiento y permite filtrar sus listados.
+En Clubes y jugadores → Equipos, abrí un club. La ficha comienza en Resumen.
+Plantel, Formación, Partidos, Estadio, Sponsor y Libro de caja se abren desde
+la misma pestañera. Las ofertas y los permisos se mantienen.
 
-Esta actualización no incluye SQL. No hace falta ejecutar ninguna consulta
-nueva en Supabase. Conserva los requisitos de base de datos de las versiones
-de Formación y Comunidad que ya están instaladas.
+El paquete está preparado para la versión publicada con el panel lateral de
+Mi equipo, la guía del Gimnasio y la tabla de Mercado con filtros.
+Esta actualización no requiere consultas ni cambios en Supabase.

@@ -525,3 +525,29 @@ html[data-competition] .card.navy .kicker { color:var(--competition-nav-ink) !im
   .market-players .market-column-wide { display:none; }
   .market-player-extra { display:block; }
 }
+
+/* Ficha pública del club */
+.club-crumb { margin-bottom:6px; }
+.club-banner { margin-bottom:10px; }
+.club-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.club-metrics .stat { min-width:0; }
+.club-metrics .stat .v { overflow-wrap:anywhere; }
+.club-sections { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+.club-section-title { margin:0; }
+.club-overview { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:12px; align-items:start; }
+.club-player-preview { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; }
+.club-player-preview + .club-player-preview { border-top:1px solid var(--line2); }
+.club-player-main { min-width:0; }
+.club-player-name { gap:5px; }
+.club-player-name a { color:inherit; overflow-wrap:anywhere; }
+.club-formation-preview { display:grid; place-items:center; min-height:94px; padding:12px; margin-bottom:9px; border-radius:8px; color:#fff; text-align:center; background:repeating-linear-gradient(180deg,#184936 0 25%,#1a503a 25% 50%); }
+.club-formation-preview span { border:1px solid #c8ebd78c; border-radius:5px; padding:5px 8px; background:#113429; }
+@media(max-width:640px) {
+  .club-metrics { width:100%; }
+  .club-metrics .stat { padding:8px 6px; }
+  .club-overview { grid-template-columns:minmax(0,1fr); gap:0; }
+}
+@media(max-width:490px) {
+  .club-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .club-metrics .stat .v { font-size:22px; }
+}
