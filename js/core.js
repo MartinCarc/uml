@@ -224,7 +224,8 @@ window.U = (() => {
       U.communityRuntime?.().catch(() => {});
       await U.loadPlayerPhotos?.();
       if (parts[0] === 'option-file') { renderNav('option-file'); return await routes['option-file'](parts[1]); }
-      if (parts[0] === 'login') { renderNav(null); return routes.login(); }
+      if (parts[0] === 'login') { renderNav(null); return routes.login(parts[1]); }
+      if (parts[0] === 'solicitudes-acceso') { renderNav('admin'); return await routes['solicitudes-acceso'](); }
       if (parts[0] === 'perfil') { renderNav(null); return routes.perfil(parts[1]); }
       if (parts[0] === 'clubes') { renderNav(null); return await routes.clubes(); }
       if (parts[0] === 'nueva-temporada') { renderNav(null); return routes['nueva-temporada'](); }

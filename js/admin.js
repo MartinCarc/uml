@@ -162,7 +162,7 @@
     await loadProfiles();
     const tabs = [['temporada', 'Temporada'], ['clubes', 'Clubes y DTs'], ['jugadores', 'Jugadores'], ['competencias', 'Competencias'], ['partidos', 'Partidos'], ['sanciones', 'Sanciones'], ['usuarios', 'Usuarios'], ['option-file', 'Option File'], ['subastas','Subastas'], ['sorteos','Sorteos'], ['calendario','Calendario'], ['registro-edit','Registro EDIT'], ['auditoria', 'Auditoría'], ['sponsors', 'Sponsors']];
     const body = await ({ temporada: tabSeason, clubes: tabClubs, jugadores: tabPlayers, competencias: tabComps, partidos: tabMatches, sanciones: tabSanctions, usuarios: tabUsers, auditoria: tabAudit, sponsors: U.sponsorAdmin }[tab])();
-    $('#app').innerHTML = pageHead('Administración', esc(S.season.name) + ' ' + statusBadge(S.season.status)) + `<div class="tabs">${tabs.map(([k, v]) => `<button class="${k === tab ? 'active' : ''}" onclick="A.adminTab('${k}')">${v}</button>`).join('')}</div>${body}`;
+    $('#app').innerHTML = pageHead('Administración', esc(S.season.name) + ' ' + statusBadge(S.season.status), '<a class="btn secondary" href="#/solicitudes-acceso">Solicitudes de acceso</a>') + `<div class="tabs">${tabs.map(([k, v]) => `<button class="${k === tab ? 'active' : ''}" onclick="A.adminTab('${k}')">${v}</button>`).join('')}</div>${body}`;
   });
 
   // ---- Temporada ----

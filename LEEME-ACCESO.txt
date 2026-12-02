@@ -1,0 +1,77 @@
+UML · Registro con aprobación manual
+
+Qué cambia
+-----------
+El usuario solicita acceso desde Registrarme. La solicitud se guarda como
+pendiente. El usuario no recibe el correo de confirmación del registro.
+La casilla configurada de administración recibe un aviso con un enlace al
+panel Admin → Solicitudes de acceso. Abrir el enlace no aprueba nada.
+Podés aprobar o rechazar desde el panel, con tu sesión de administrador.
+Si lo aprobás, usa el mismo correo y contraseña que ingresó al registrarse.
+
+Las cuentas que ya existían antes de instalar la consulta conservan su acceso.
+El registro no agrega roles. Los perfiles pendientes o rechazados aún no
+aparecen en la lista general de usuarios. Si falla el envío del correo, la
+solicitud queda en el panel con un botón para reintentar el aviso. Un fallo
+al confirmar la cuenta deja la aprobación por completar, sin dar acceso.
+
+Antes de habilitar el registro
+------------------------------
+1. Prepará una cuenta de Resend y un remitente que pueda enviar a la casilla
+   de avisos. Para producción usá un dominio verificado. En modo de prueba,
+   Resend limita el remitente de prueba a tu propia casilla de la cuenta.
+
+2. En Vercel → proyecto UML → Settings → Environment Variables, cargá estas
+   variables para Production. Conservá UML_ACCESS_REQUESTS_ENABLED=false
+   hasta terminar las verificaciones.
+
+   SUPABASE_URL                 URL del proyecto de Supabase de UML
+   SUPABASE_SERVICE_ROLE_KEY    clave privada JWT service_role del proyecto
+   UML_APP_URL                   https://uml-pes-navy.vercel.app/
+   UML_APPROVAL_EMAIL            dirección que recibe los avisos
+   UML_APPROVAL_FROM             remitente autorizado, ej. UML <avisos@tudominio>
+   RESEND_API_KEY                 clave de envío del servicio Resend
+   UML_ACCESS_REQUESTS_ENABLED   false al instalar, true cuando esté listo
+
+   La clave service_role y la clave de Resend son para Vercel. Nunca van
+   en config.js, en GitHub ni en la conversación.
+
+3. En Supabase → Authentication → configuración, desactivá Allow new users
+   to sign up, el registro directo. Dejá Confirm email con su valor actual.
+   Los registros nuevos estarán pausados hasta que actives el formulario de
+   UML en el último paso. Las cuentas existentes conservan su inicio de sesión.
+
+4. En Supabase → SQL Editor, ejecutá una consulta nueva con
+   supabase/migrations/20261202_access_approval.sql.
+   No vuelvas a ejecutar el esquema completo ni las migraciones anteriores.
+
+5. En Supabase → Authentication → Hooks, seleccioná un hook de tipo
+   Custom Access Token (Postgres), esquema public y función
+   uml_access_token_hook. Activá el hook. Si el proyecto ya tiene un hook de
+   ese tipo, integrá el control de solicitudes en el existente antes de
+   habilitar el formulario. No reemplaces la lógica anterior.
+
+6. Publicá juntos en GitHub index.html, js/core.js, js/pages.js, js/admin.js,
+   js/access-requests.js y api/access-requests.js. Mantené la carpeta api en
+   la raíz. Podés guardar AGENTS.md y la migración en el repositorio. Esperá
+   que Vercel termine de compilar con el registro todavía desactivado.
+
+7. Comprobá que podés entrar y salir con tu cuenta actual, y abrir Admin →
+   Solicitudes de acceso. Recién entonces cambiá UML_ACCESS_REQUESTS_ENABLED
+   a true en Vercel y volvé a desplegar para aplicar la variable.
+
+Prueba después de habilitar
+--------------------------
+- Solicitá acceso con un usuario de prueba y un correo que puedas controlar.
+- Verificá que recibís el aviso y que la cuenta aún no puede entrar.
+- Abrí el enlace de administración, aprobá y probá el ingreso con la
+  contraseña original. Probá también rechazar una segunda solicitud.
+- Si falla una prueba, pausá el registro con UML_ACCESS_REQUESTS_ENABLED=false
+  y desplegá nuevamente. Mantené el hook activo para conservar el control de
+  las solicitudes ya registradas.
+
+Documentación
+-------------
+Supabase - Auth Hooks: https://supabase.com/docs/guides/auth/auth-hooks
+Supabase - autenticación: https://supabase.com/docs/guides/auth/general-configuration
+Resend - dominio: https://resend.com/docs/dashboard/domains/introduction

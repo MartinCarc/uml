@@ -7,23 +7,24 @@
   const sb = () => client();
 
   // ---------------- LOGIN ----------------
-  register('login', () => {
+  register('login', (next) => {
     $('#app').innerHTML = `
       <div class="card" style="max-width:440px;margin:30px auto">
         <div class="center mb"><img src="assets/logo.png" style="width:90px;height:90px;object-fit:contain" onerror="this.style.display='none'"></div>
         <div class="tabs"><button class="active" id="tab-in" onclick="A.authTab('in')">Ingresar</button><button id="tab-up" onclick="A.authTab('up')">Registrarme</button></div>
-        <form id="f-in" onsubmit="A.login(event)">
+        <form id="f-in" onsubmit="A.login(event)"${next === 'solicitudes-acceso' ? ' data-next="solicitudes-acceso"' : ''}>
           <div class="field"><label>Email</label><input name="email" type="email" required autocomplete="email"></div>
           <div class="field"><label>Contraseña</label><input name="password" type="password" required autocomplete="current-password"></div>
           <button type="submit">Ingresar</button>
         </form>
         <form id="f-up" onsubmit="A.signup(event)" style="display:none">
           <div class="field"><label>Nombre de usuario (como te van a ver los demás)</label><input name="username" required minlength="3" maxlength="24"></div>
-          <div class="fields"><div><label>Nombre</label><input name="first_name"></div><div><label>Apellido</label><input name="last_name"></div></div>
+          <div class="fields"><div><label>Nombre</label><input name="first_name" maxlength="60"></div><div><label>Apellido</label><input name="last_name" maxlength="60"></div></div>
           <div class="field"><label>Email</label><input name="email" type="email" required></div>
           <div class="field"><label>Contraseña (mínimo 6 caracteres)</label><input name="password" type="password" required minlength="6"></div>
-          <button type="submit">Crear cuenta</button>
+          <button type="submit">Solicitar acceso</button>
         </form>
+        <p id="signup-status" class="small muted mt" role="status"></p>
       </div>`;
   });
 
@@ -494,13 +495,16 @@
 
   // ---------------- acciones de autenticación / perfil ----------------
   A.authTab = (k) => { $('#f-in').style.display = k === 'in' ? '' : 'none'; $('#f-up').style.display = k === 'up' ? '' : 'none'; $('#tab-in').classList.toggle('active', k === 'in'); $('#tab-up').classList.toggle('active', k === 'up'); };
-  A.login = async (e) => { e.preventDefault(); const f = U.formData(e.target); const { error } = await sb().auth.signInWithPassword({ email: f.email, password: f.password }); if (error) return err(error); toast('¡Bienvenido!', 'ok'); location.hash = '#/'; };
-  A.signup = async (e) => {
-    e.preventDefault(); const f = U.formData(e.target);
-    const { data, error } = await sb().auth.signUp({ email: f.email, password: f.password, options: { data: { username: f.username.trim() } } });
-    if (error) return err(error);
-    if (data.user && (f.first_name || f.last_name)) await sb().from('profiles').update({ first_name: f.first_name, last_name: f.last_name }).eq('id', data.user.id);
-    if (data.session) { toast('Cuenta creada. ¡Bienvenido!', 'ok'); location.hash = '#/'; } else { toast('Cuenta creada. Revisá tu email para confirmarla y después ingresá.', 'ok'); A.authTab('in'); }
+  A.login = async (e) => {
+    e.preventDefault();
+    const f = U.formData(e.target), next = e.target.dataset.next;
+    const { error } = await sb().auth.signInWithPassword({ email: f.email, password: f.password });
+    if (error) {
+      if (error.code === 'email_not_confirmed') return toast('Si solicitaste acceso, tu cuenta sigue pendiente de aprobación.', 'error');
+      return err(error);
+    }
+    toast('¡Bienvenido!', 'ok');
+    location.hash = next === 'solicitudes-acceso' ? '#/solicitudes-acceso' : '#/';
   };
   A.logout = async () => { await sb().auth.signOut(); S.myClub = null; location.hash = '#/'; };
   A.editProfile = () => {
