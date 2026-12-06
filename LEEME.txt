@@ -1,14 +1,12 @@
-UML · Resumen del club
+UML · Ficha de un vistazo
 
 1. Descomprimí el ZIP.
-2. En la raíz de GitHub, reemplazá index.html, styles.css y AGENTS.md.
-3. Dentro de la carpeta js, reemplazá pages.js.
-4. Subí los cambios juntos y esperá a que Vercel termine de publicar.
+2. Copiá index.html, styles.css y AGENTS.md en la raíz del repositorio MartinCarc/uml.
+3. Copiá player-profile.js, pages.js, option-file.js, auctions.js y community.js
+   dentro de la carpeta js del mismo repositorio. Reemplazá los archivos anteriores
+   cuando corresponda. Subí los cambios juntos para que Vercel los publique.
+4. Cuando termine el despliegue, abrí Option File y seleccioná un jugador.
+   También podés abrir la ficha desde un plantel, Mercado, Subastas o Sorteos.
 
-En Clubes y jugadores → Equipos, abrí un club. La ficha comienza en Resumen.
-Plantel, Formación, Partidos, Estadio, Sponsor y Libro de caja se abren desde
-la misma pestañera. Las ofertas y los permisos se mantienen.
-
-El paquete está preparado para la versión publicada con el panel lateral de
-Mi equipo, la guía del Gimnasio y la tabla de Mercado con filtros.
-Esta actualización no requiere consultas ni cambios en Supabase.
+No hace falta ejecutar consultas en Supabase ni volver a importar el Option File.
+LEEME.txt es únicamente la guía de instalación.

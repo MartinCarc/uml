@@ -13,11 +13,6 @@
     version=await q(db().from('option_file_versions').select('*').eq('status','active').maybeSingle());
     return version;
   }
-  U.optionFileDetails = data => {
-    if(!data)return '';
-    const items=[['ID:',esc(data.pes_id)],['Nacionalidad',esc(data.nationality)],['Edad',`${esc(data.age)} años`],['Altura',`${esc(data.height)} cm`],['Peso',`${esc(data.weight)} kg`],['Pie dominante',data.foot==='L'?'Izquierdo':'Derecho'],['Posición natural',positionBadge(data.position)],['Posiciones alternativas',(data.positions||[]).filter(p=>p!==data.position).map(positionBadge).join(' ')||'—'],['Forma física',`${esc(data.form)}/8`],['Precisión de pierna menos hábil',`${esc(data.weak_accuracy)}/8`],['Frecuencia de pierna menos hábil',`${esc(data.weak_frequency)}/8`],['Tolerancia a lesiones',esc(data.injury)],['Actitud ofensiva',`${esc(data.attack_awareness)}/3`],['Actitud defensiva',`${esc(data.defence_awareness)}/3`]];
-    return `<div class="card"><h3>Datos del jugador</h3><dl class="of-details">${items.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl></div>`;
-  };
   const administratorButton=()=>isAdmin()?'<a class="btn" href="#/option-file/admin">Actualizar Option File</a>':'';
   U.register('option-file',async id=>{
     const token=++sequence;
@@ -71,8 +66,16 @@
     const entry=await q(db().from('option_file_entries').select('*').eq('version_id',version.id).eq('pes_id',id).single());
     const links=await rpc('of_uml_links',{p_ids:[id]}); if(token!==sequence)return;
     const d=entry.data;
+    const plantel = links.length
+      ? links.map(l=>`<p>${esc(l.club||'Agente libre')}${l.retired?' · Retirado':''}${l.season_id?` · <a href="#/s/${l.season_id}/jugador/${l.player_id}">Ver ficha UML</a>`:''}</p>`).join('')
+      : '<p class="muted">No está incorporado a un plantel UML.</p>';
+    const linkButton = isAdmin() ? '<button class="secondary sm" id="of-link">Vincular a un jugador UML existente</button>' : '';
     $('#app').innerHTML=pageHead('Option File',`${esc(version.name)} · ${U.datetime(version.activated_at)}`,'<a class="btn secondary" href="#/option-file">Volver al buscador</a>')+
-      `<div class="card navy"><div class="row between"><div><h1 style="margin:0">${U.playerLabel(d,64)}</h1><div class="muted">${positionBadge(d.position)} · ${d.age} años · ${esc(d.edit_team)||'Sin equipo en EDIT'}</div><div class="mt">ID: ${d.pes_id}</div><div class="mt">${U.playerPhotoButton(d)}</div></div><div class="stat"><div class="v">${rating(d.overall,true)}</div><div class="l">Media</div></div></div></div><div class="grid c2 of-layout"><div>${U.optionFileDetails(d)}<div class="card"><h3>Plantel UML</h3>${links.length?links.map(l=>`<p>${esc(l.club||'Agente libre')}${l.retired?' · Retirado':''}${l.season_id?` · <a href="#/s/${l.season_id}/jugador/${l.player_id}">Ver ficha UML</a>`:''}</p>`).join(''):'<p class="muted">No está incorporado a un plantel UML.</p>'}${isAdmin()?`<button class="secondary sm" id="of-link">Vincular a un jugador UML existente</button>`:''}</div></div><div class="card"><h3>Habilidades</h3>${U.playerAbilities(PES13.stats(d.abilities))}<div class="pes-player-cards"><h3>Tarjetas especiales</h3>${U.playerCards(d.cards)}</div></div></div>`;
+      U.playerProfile(d, {
+        team: d.edit_team || 'Sin equipo en EDIT',
+        showPhotoButton: true,
+        left: U.playerProfileCard('Plantel UML', plantel + linkButton),
+      });
     if($('#of-link'))$('#of-link').onclick=()=>linkModal(id);
   }
   async function linkModal(id){

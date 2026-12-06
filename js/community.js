@@ -147,6 +147,23 @@
  function homeClocks(){document.querySelectorAll('[data-home-auction]').forEach(e=>{const seconds=Math.max(0,Math.ceil((new Date(e.dataset.homeAuction)-Date.now())/1000));e.textContent=seconds?'Restan '+Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min':'Plazo terminado';});}
  setInterval(()=>{if(liveHome())homeClocks();},1000);
  const prizeTitle=p=>!p?'Premio':p.kind==='money'?fmt(p.config.amount):p.kind==='gym'?`Gimnasio +${p.config.boost} · hasta ${p.config.max_age} años inclusive`:p.kind==='card'?`Tarjeta · ${p.config.mode==='fixed'?cardLabel(p.config.code):'a elección del DT'}`:`${p.config.player?.name||'Jugador'} · valor ${fmt(p.config.value)}`;
+ function prizePlayerButton(prize, player=prize.config.player){
+  return `<button type="button" class="player-profile-link" data-prize-player="${esc(prize.id)}">${U.playerLabel(player)}</button>`;
+ }
+ function bindPrizePlayers(host, feed){
+  host.querySelectorAll('[data-prize-player]').forEach(button=>button.onclick=()=>{
+   const prize=feed.prizes.find(p=>p.id===button.dataset.prizePlayer);
+   const snapshot=prize?.config.player;
+   if(!snapshot)return;
+   const award=feed.awards.find(a=>a.prize_id===prize.id);
+   const reserve=feed.reserves.find(r=>r.award_id===award?.id);
+   const playerLink=award?.player_id && reserve?.status!=='pending'
+    ? `<a class="btn secondary sm" href="${link('jugador',award.player_id)}" onclick="U.closeModal()">Ver ficha UML</a>` : '';
+   modal(U.playerProfile({...snapshot, pes_id:prize.config.pes_id || snapshot.pes_id, value:prize.config.value}, {
+    left:playerLink ? U.playerProfileCard('Plantel UML',playerLink) : '',
+   }),true);
+  });
+ }
  async function pageFeed(title,host=$('#app')){
   const hash=location.hash;
   const current=()=>host.isConnected&&location.hash===hash;
@@ -157,7 +174,8 @@
  async function saveForm(e,fn,args,done){e.preventDefault();const b=e.submitter;b.disabled=true;try{await rpc(fn,args(new FormData(e.target)));closeModal();toast('Guardado','ok');await done();}catch(x){err(x);if(document.contains(b))b.disabled=false;}}
  U.register('sorteos',async()=>{
   const f=await pageFeed('Sorteos');if(!f)return;const raffles=f.raffles.filter(r=>r.season_id===S.sid);
-  $('#app').innerHTML=U.pageHead('Sorteos',esc(S.season.name),`${S.myClub?`<a class="btn secondary" href="${link('premios')}">Mis premios</a>`:''}${editable()?'<button id="raffle-new">Nuevo sorteo</button>':''}`)+empty('Participan todos los equipos de la temporada. Cada equipo gana como máximo un premio por sorteo.')+raffles.map(r=>`<div class="card"><div class="row between"><h3>${esc(r.name)}</h3><span class="badge">${r.status==='drawn'?'Realizado · '+date(r.drawn_at):'En preparación'}</span></div>${r.status==='drawn'?`<p class="small muted">${r.participants.length} equipos participaron · sin repetición de ganadores</p>`:''}<div class="table-wrap"><table><thead><tr><th>Premio</th><th>Ganador</th></tr></thead><tbody>${f.prizes.filter(p=>p.raffle_id===r.id).map(p=>{const a=f.awards.find(a=>a.prize_id===p.id);return `<tr><td>${p.kind==='player'?U.playerLabel(p.config.player)+'<br>Valor: '+fmt(p.config.value):esc(prizeTitle(p))}</td><td>${a?U.clubLabel(a.club_id):'Pendiente de sorteo'}</td></tr>`;}).join('')}</tbody></table></div>${editable()&&r.status==='draft'?`<div class="row mt"><button class="secondary sm" data-raffle-edit="${r.id}">Editar premios</button><button class="sm" data-raffle-draw="${r.id}">Revisar y sortear</button></div>`:''}</div>`).join('')+(raffles.length?'':empty('Todavía no hay sorteos.'));
+  $('#app').innerHTML=U.pageHead('Sorteos',esc(S.season.name),`${S.myClub?`<a class="btn secondary" href="${link('premios')}">Mis premios</a>`:''}${editable()?'<button id="raffle-new">Nuevo sorteo</button>':''}`)+empty('Participan todos los equipos de la temporada. Cada equipo gana como máximo un premio por sorteo.')+raffles.map(r=>`<div class="card"><div class="row between"><h3>${esc(r.name)}</h3><span class="badge">${r.status==='drawn'?'Realizado · '+date(r.drawn_at):'En preparación'}</span></div>${r.status==='drawn'?`<p class="small muted">${r.participants.length} equipos participaron · sin repetición de ganadores</p>`:''}<div class="table-wrap"><table><thead><tr><th>Premio</th><th>Ganador</th></tr></thead><tbody>${f.prizes.filter(p=>p.raffle_id===r.id).map(p=>{const a=f.awards.find(a=>a.prize_id===p.id);return `<tr><td>${p.kind==='player'?prizePlayerButton(p)+'<br>Valor: '+fmt(p.config.value):esc(prizeTitle(p))}</td><td>${a?U.clubLabel(a.club_id):'Pendiente de sorteo'}</td></tr>`;}).join('')}</tbody></table></div>${editable()&&r.status==='draft'?`<div class="row mt"><button class="secondary sm" data-raffle-edit="${r.id}">Editar premios</button><button class="sm" data-raffle-draw="${r.id}">Revisar y sortear</button></div>`:''}</div>`).join('')+(raffles.length?'':empty('Todavía no hay sorteos.'));
+  bindPrizePlayers($('#app'),f);
   if($('#raffle-new'))$('#raffle-new').onclick=()=>raffleEditor();
   document.querySelectorAll('[data-raffle-edit]').forEach(b=>b.onclick=()=>raffleEditor(f.raffles.find(r=>r.id===b.dataset.raffleEdit),f.prizes.filter(p=>p.raffle_id===b.dataset.raffleEdit)));
   document.querySelectorAll('[data-raffle-draw]').forEach(b=>b.onclick=()=>reviewDraw(b.dataset.raffleDraw));
@@ -197,7 +215,8 @@
  }
  U.renderMyPrizes=async(host)=>{
   const f=await pageFeed('Mis premios',host);if(!f)return;const mine=f.awards.filter(a=>a.club_id===S.myClub);
-  host.innerHTML=U.pageHead('Mis premios',esc(U.club(S.myClub)?.name||'Ingresá como DT'),`<a class="btn secondary" href="${link('sorteos')}">Ver sorteos</a>`)+mine.map(a=>{const p=f.prizes.find(p=>p.id===a.prize_id),r=f.raffles.find(r=>r.id===a.raffle_id),res=f.reserves.find(r=>r.award_id===a.id);return `<div class="card"><h3>${p?.kind==='player'?U.playerLabel(U.player(a.player_id)||p.config.player)+' · '+fmt(p.config.value):esc(prizeTitle(p))}</h3><p class="small muted">${esc(r?.name||'Sorteo')} · ${date(a.created_at)}</p>${res?`<p>${res.status==='pending'?'Reserva pendiente: se incorpora al abrir el mercado cuando haya cupo.':'Jugador incorporado al plantel.'}</p>`:a.used_at?`<p>Utilizado: ${date(a.used_at)} · ${U.playerLabel(U.player(a.used_player_id)||{name:a.used_player_name||'Jugador',pes_id:a.used_player_pes_id})}${a.chosen_card?' · '+esc(cardLabel(a.chosen_card)):''}</p>`:p?.kind==='money'?'<p>Dinero acreditado al ganar.</p>':S.user&&S.myClub&&S.season.status!=='closed'&&!S.season.historical?`<button class="sm" data-prize-use="${a.id}">Usar premio</button>`:''}</div>`;}).join('')+(mine.length?'':empty('No tenés premios para mostrar.'));
+  host.innerHTML=U.pageHead('Mis premios',esc(U.club(S.myClub)?.name||'Ingresá como DT'),`<a class="btn secondary" href="${link('sorteos')}">Ver sorteos</a>`)+mine.map(a=>{const p=f.prizes.find(p=>p.id===a.prize_id),r=f.raffles.find(r=>r.id===a.raffle_id),res=f.reserves.find(r=>r.award_id===a.id);return `<div class="card"><h3>${p?.kind==='player'?prizePlayerButton(p,U.player(a.player_id)||p.config.player)+' · '+fmt(p.config.value):esc(prizeTitle(p))}</h3><p class="small muted">${esc(r?.name||'Sorteo')} · ${date(a.created_at)}</p>${res?`<p>${res.status==='pending'?'Reserva pendiente: se incorpora al abrir el mercado cuando haya cupo.':'Jugador incorporado al plantel.'}</p>`:a.used_at?`<p>Utilizado: ${date(a.used_at)} · ${U.playerLabel(U.player(a.used_player_id)||{name:a.used_player_name||'Jugador',pes_id:a.used_player_pes_id})}${a.chosen_card?' · '+esc(cardLabel(a.chosen_card)):''}</p>`:p?.kind==='money'?'<p>Dinero acreditado al ganar.</p>':S.user&&S.myClub&&S.season.status!=='closed'&&!S.season.historical?`<button class="sm" data-prize-use="${a.id}">Usar premio</button>`:''}</div>`;}).join('')+(mine.length?'':empty('No tenés premios para mostrar.'));
+  bindPrizePlayers(host,f);
   host.querySelectorAll('[data-prize-use]').forEach(b=>b.onclick=()=>{const award=mine.find(a=>a.id===b.dataset.prizeUse);usePrize(award,f.prizes.find(p=>p.id===award.prize_id));});
  };
  U.register('premios',()=>U.renderMyPrizes($('#app')));

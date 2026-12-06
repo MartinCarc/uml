@@ -463,16 +463,19 @@
     const assists = evs.filter((e) => e.type === 'goal' && e.assist_player_id === pid).length;
     const mvp = S.matches.filter((m) => m.mvp_player_id === pid).length, saves = S.matches.filter((m) => m.save_player_id === pid).length;
     const trainings = (await sb().from('player_training').select('*').eq('player_id', pid).eq('season_id', S.sid)).data || [];
-    const stats = playerAbilities(p.stats);
-    $('#app').innerHTML = `
-      <div class="card navy"><div class="row" style="gap:18px">${U.playerFace(p,84)}
-        <div><h1 style="margin:0">${p.number ? `<span style="color:#8FB0EE">${p.number}</span> ` : ''}${esc(p.name)}</h1><div class="muted">${U.positionBadge(p.position)} · ${p.age} años${p.retired ? ' · Retirado' : p.club_id ? ' · ' + esc(club(p.club_id)?.name || '') : ' · Agente libre'}</div><div class="mt" style="font-size:18px">Valor: <b>${p.value != null ? fmtM(p.value) : '—'}</b></div><div class="mt">${sancBadges(pid)}</div><div class="mt">${U.playerPhotoButton(p)}</div></div>
-        <div class="grid summary-stats"><div class="stat"><div class="v">${U.rating(p.overall, true)}</div><div class="l">Media</div></div><div class="stat"><div class="v">${n('goal')}</div><div class="l">Goles</div></div><div class="stat"><div class="v">${assists}</div><div class="l">Asistencias</div></div><div class="stat"><div class="v">${p.position === 'ARQ' ? saves : mvp}</div><div class="l">${p.position === 'ARQ' ? 'Atajadas' : 'MVP'}</div></div></div></div></div>
-      <div class="grid c2 of-layout"><div>
-        ${p.option_file_data && U.optionFileDetails ? U.optionFileDetails({...p.option_file_data,age:p.age}) : ''}<div class="card"><h3>Temporada</h3><div class="grid c4"><div class="stat"><div class="v">${n('yellow') + n('second_yellow')}</div><div class="l">Amarillas</div></div><div class="stat"><div class="v">${n('red') + n('second_yellow')}</div><div class="l">Rojas</div></div><div class="stat"><div class="v">${n('injury_minor') + n('injury_major')}</div><div class="l">Lesiones</div></div><div class="stat"><div class="v">${trainings.length}</div><div class="l">Entrenamientos</div></div></div>
-          ${p.loan_from_club_id ? `<div class="mt small muted">Cedido por ${esc(club(p.loan_from_club_id)?.name)}</div>` : ''}</div></div>
-        <div class="card"><h3>Habilidades</h3>${stats}<div class="pes-player-cards"><h3>Tarjetas especiales</h3>${playerCards(p.pes2013_cards)}</div></div>
-      </div>`;
+    const extraStats = [['Goles', n('goal')], ['Asistencias', assists],
+      p.position === 'ARQ' ? ['Atajadas', saves] : ['MVP', mvp]];
+    const seasonStats = [['Amarillas', n('yellow') + n('second_yellow')], ['Rojas', n('red') + n('second_yellow')],
+      ['Lesiones', n('injury_minor') + n('injury_major')], ['Entrenamientos', trainings.length]];
+    const loan = p.loan_from_club_id ? `<div class="mt small muted">Cedido por ${esc(club(p.loan_from_club_id)?.name)}</div>` : '';
+    $('#app').innerHTML = U.playerProfile(p, {
+      team: p.retired ? 'Retirado' : p.club_id ? club(p.club_id)?.name || '' : 'Agente libre',
+      showNumber: true,
+      showPhotoButton: true,
+      status: sancBadges(pid),
+      extraStats,
+      left: U.playerProfileCard('Temporada', `<div class="grid player-season-stats">${U.playerProfileStats(seasonStats)}</div>` + loan),
+    });
   });
 
   // ---------------- MIS PARTIDOS (simulador) ----------------

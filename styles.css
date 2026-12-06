@@ -228,9 +228,7 @@ html[data-competition] .card.navy .kicker { color:var(--competition-nav-ink) !im
 .pes-ability-row dt { font-size:13px; overflow-wrap:anywhere; }
 .pes-ability-row dd { margin:0; flex:none; font-size:14px; }
 
-.grid.summary-stats { grid-template-columns:repeat(2,minmax(0,1fr)); width:356px; max-width:100%; min-width:0; margin-left:auto; }
 
-.pes-player-cards { margin-top:22px; padding-top:18px; border-top:1px solid var(--line); }
 .pes-card-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:18px; }
 .pes-card-groups .pes-ability-group { min-width:0; margin-top:0; }
 .pes-card-list { list-style:none; margin:10px 0 0; padding:0; }
@@ -251,9 +249,6 @@ html[data-competition] .card.navy .kicker { color:var(--competition-nav-ink) !im
 .of-filters .field { flex:1 1 140px; margin:0; }
 .of-filters .of-search { flex:2 1 220px; }
 .of-pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; }
-.of-details { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; margin:0; }
-.of-details dt { font-size:12px; color:var(--muted); margin-bottom:4px; }
-.of-details dd { margin:0; overflow-wrap:anywhere; }
 .of-roster-values { min-width:100px; max-width:150px; }
 .of-progress { white-space:pre-line; }
 
@@ -551,3 +546,60 @@ html[data-competition] .card.navy .kicker { color:var(--competition-nav-ink) !im
   .club-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .club-metrics .stat .v { font-size:22px; }
 }
+
+/* Ficha de un vistazo */
+.player-profile { container-type:inline-size; }
+.player-profile-header { display:flex; align-items:center; gap:10px 16px; flex-wrap:wrap; padding-block:14px; }
+.player-profile-identity { flex:1 1 210px; min-width:0; }
+.player-profile-identity h1 { margin:0 0 4px; overflow-wrap:anywhere; }
+.player-profile-number { color:#8FB0EE; }
+.player-profile-meta { display:flex; align-items:center; flex-wrap:wrap; gap:4px 7px; font-size:13px; }
+.player-nationality { display:inline-flex; align-items:center; gap:5px; }
+.player-nationality img { flex:none; width:20px; height:15px; object-fit:contain; border-radius:2px; }
+.player-profile-value { font-size:17px; margin:6px 0 2px; }
+.player-profile-status, .player-profile-actions { margin-top:7px; }
+.player-profile-scores { margin-left:auto; text-align:center; min-width:74px; }
+.player-profile-scores--season { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; width:min(100%,228px); text-align:left; }
+.player-profile-scores .stat { padding:6px 10px; }
+.player-profile-layout { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr); align-items:start; gap:16px; }
+.player-profile-layout > * { min-width:0; }
+.player-profile-icon { flex:none; width:18px; height:18px; }
+.player-profile-heading, .player-skill-tabs button { display:flex; align-items:center; gap:8px; }
+.player-profile-heading .player-profile-icon { color:var(--blue); }
+.player-data-group + .player-data-group { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
+.player-data-group h4, .player-skills .pes-ability-group h4 { font:700 17px/1.15 var(--display); color:var(--navy); margin:0 0 6px; }
+.player-data-group dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 12px; margin:0; }
+.player-data-group dt { font-size:12px; color:var(--muted); }
+.player-data-group dd { margin:2px 0 0; font-weight:600; overflow-wrap:anywhere; }
+.player-season-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.player-season-stats .stat { overflow-wrap:anywhere; padding-inline:10px; }
+.player-skill-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.player-skill-tabs button[aria-selected="true"] { background:var(--blue); color:#fff; }
+.player-skill-tabs button:focus-visible, .player-skills [role="tabpanel"]:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+.player-skills [hidden] { display:none; }
+.player-skills .pes-abilities { max-width:none; }
+.player-skills .pes-abilities dl { columns:2; column-gap:17px; }
+.player-skills .pes-ability-row { break-inside:avoid; gap:8px; border-bottom:1px solid var(--line2); }
+.player-skills .pes-ability-row dt { flex:1; }
+.player-skills .pes-card-groups { grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); }
+button.player-profile-link { color:var(--blue); background:none; padding:0; text-align:left; }
+button.player-profile-link:hover { color:var(--navy); background:none; text-decoration:underline; }
+.auction-terms { grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
+@container (max-width:800px) {
+  .player-skills .pes-abilities dl { columns:1; }
+}
+@container (max-width:625px) {
+  .player-profile-layout { grid-template-columns:minmax(0,1fr); gap:0; }
+  .player-profile-scores--season { margin-left:0; width:100%; }
+  .player-profile-identity { flex-basis:170px; }
+  .player-profile-identity h1 { font-size:28px; }
+}
+@container (max-width:365px) {
+  .player-profile-identity { flex-basis:130px; }
+  .player-profile-header .player-face { --face-size:48px !important; }
+  .player-profile-scores:not(.player-profile-scores--season) { margin-left:0; }
+}
+@media (pointer:coarse) {
+  .player-skill-tabs button { min-height:44px; }
+}
+#modal-card > .player-profile { margin-top:34px; }
