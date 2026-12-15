@@ -63,7 +63,19 @@
   A.chooseSponsor=async(cid,code)=>{
     try{await rpc('choose_sponsor',{p_season:S.sid,p_club:cid,p_code:code||null});toast('Sponsor seleccionado','ok');await U.route();}catch(x){err(x);}
   };
-  A.cupGroups=cid=>U.confirmDo('¿Sortear cuatro grupos y generar los 24 partidos? Cada club tendrá una o dos localías.',async()=>{await rpc('generate_cup_groups',{p_competition:cid});toast('Grupos generados','ok');await U.refresh();});
+  A.cupGroups = cid => {
+    const cupOf18 = U.comp(cid)?.format?.group_size === 3;
+    const message = cupOf18
+      ? '¿Sortear seis grupos y generar los 18 partidos? Cada club jugará una vez de local y otra de visitante.'
+      : '¿Sortear cuatro grupos y generar los 24 partidos? Cada club tendrá una o dos localías.';
+    return U.confirmDo(message, async () => {
+      try {
+        await rpc('generate_cup_groups', { p_competition: cid });
+        toast('Grupos generados', 'ok');
+        await U.refresh();
+      } catch (error) { err(error); }
+    });
+  };
   A.neutralCapacity=async(e,cid)=>{
     e.preventDefault();try{await rpc('set_cup_neutral_capacity',{p_competition:cid,p_capacity:Number(new FormData(e.target).get('capacity'))});toast('Capacidad guardada','ok');await U.refresh();}catch(x){err(x);}
   };

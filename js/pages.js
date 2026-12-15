@@ -148,19 +148,37 @@
       body = keys.map((r) => `<div class="card" id="fecha-${r}"><div class="row between"><h3 style="margin:0">Fecha ${r}</h3>${r === firstPending ? '<span class="badge blue">Próxima</span>' : ''}</div><div class="mt">${rounds[r].map((m) => matchRow(m, { sub: simSub })).join('')}</div></div>`).join('');
       if (firstPending) setTimeout(() => document.getElementById('fecha-' + firstPending)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
     } else if (c.kind==='cup' && c.format?.groups) {
-      const {data,error}=await sb().rpc('cup_group_table',{p_competition:c.id}); if(error) throw error;
-      body = cupGroups(c,ms,data||[]) + (ms.some((m)=>m.stage!=='group') ? bracket(c,ms.filter((m)=>m.stage!=='group')) : '');
+      const request = { p_competition: c.id };
+      const [{data,error}, qualification] = await Promise.all([
+        sb().rpc('cup_group_table', request),
+        c.format.group_size === 3 ? sb().rpc('cup_group_qualification', request) : { data: [] },
+      ]);
+      if (error || qualification.error) throw error || qualification.error;
+      body = cupGroups(c, ms, data || [], qualification.data || []) + (ms.some(m => m.stage !== 'group') ? bracket(c,ms.filter(m => m.stage !== 'group')) : '');
     }
     else body = bracket(c, ms);
     $('#app').innerHTML = U.competitionHead(c, esc(S.season.name), compTabs(() => true, c.id, 'fixture')) + body;
   });
   const simSub = (m) => m.simulator_id ? `Simula: ${esc(profile(m.simulator_id)?.username || '…')}` : '';
-  function cupGroups(c,ms,table) {
-    return '<div class="grid c2">'+['A','B','C','D'].map((group)=>{
-      const ids=S.compTeams.filter((t)=>t.competition_id===c.id && t.group_name===group).map((t)=>t.club_id);
-      const rows=table.filter((r)=>r.group_name===group).sort((a,b)=>a.pos-b.pos);
-      return `<div class="card"><h3>Grupo ${group}</h3><p class="muted small">Clasifican los dos primeros. Desempate: puntos, diferencia de gol, goles a favor y nombre del club.</p><div class="table-wrap"><table><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>DG</th><th>Pts</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}${i<2?' ✓':''}</td><td>${clubLabel(r.club_id)}</td><td>${r.pj}</td><td>${r.gf-r.gc}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table></div><div class="mt">${ms.filter((m)=>m.stage==='group'&&ids.includes(m.home_club_id)).sort((a,b)=>a.round-b.round).map((m)=>matchRow(m,{sub:()=>`Fecha ${m.round}`})).join('')}</div></div>`;
-    }).join('')+'</div>';
+  function cupGroups(c, matches, table, qualification) {
+    const smallGroups = c.format.group_size === 3;
+    const groups = smallGroups ? ['A','B','C','D','E','F'] : ['A','B','C','D'];
+    const groupMatches = matches.filter(m => m.stage === 'group');
+    const hasResults = groupMatches.some(m => m.status === 'played');
+    const provisional = groupMatches.some(m => m.status !== 'played');
+    const seconds = qualification.filter(r => r.pos === 2).sort((a,b) => a.rank - b.rank);
+    const qualifiers = new Set(qualification.filter(r => r.pos === 1 || r.rank <= 2).map(r => r.club_id));
+    const rule = smallGroups
+      ? 'Clasifican los seis primeros y los dos mejores segundos. Desempate por puntos, diferencia de gol, goles a favor y sorteo.'
+      : 'Clasifican los dos primeros de cada grupo. Desempate por puntos, diferencia de gol, goles a favor y nombre del club.';
+    const status = qualifies => qualifies && hasResults ? ` <span class="badge green">${provisional ? 'En zona de clasificación' : 'Clasificado'}</span>` : '';
+    const secondsTable = hasResults && seconds.length ? `<div class="card"><h3>Mejores segundos${provisional ? ' · parcial' : ''}</h3><div class="table-wrap"><table><thead><tr><th>#</th><th>Equipo</th><th>Grupo</th><th>Pts</th><th>DG</th><th>GF</th></tr></thead><tbody>${seconds.map(r => `<tr><td>${r.rank}</td><td>${clubLabel(r.club_id)}${status(r.rank <= 2)}</td><td>${esc(r.group_name)}</td><td>${r.pts}</td><td>${r.dif}</td><td>${r.gf}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+    return `<p class="muted small">${rule}</p><div class="grid c2">` + groups.map(group => {
+      const rows = table.filter(r => r.group_name === group).sort((a,b) => a.pos-b.pos);
+      const ids = new Set(rows.map(r => r.club_id));
+      const fixtures = groupMatches.filter(m => ids.has(m.home_club_id)).sort((a,b) => a.round-b.round);
+      return `<div class="card"><h3>Grupo ${group}</h3><div class="table-wrap"><table><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>DG</th><th>Pts</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.pos}</td><td>${clubLabel(r.club_id)}${status(smallGroups ? qualifiers.has(r.club_id) : r.pos <= 2)}</td><td>${r.pj}</td><td>${r.dif}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table></div><div class="mt">${fixtures.map(m => matchRow(m,{sub:()=>`Fecha ${m.round}`})).join('')}</div></div>`;
+    }).join('') + '</div>' + secondsTable;
   }
   function bracket(c, ms) {
     const rounds = {}; ms.forEach((m) => (rounds[m.round] ||= []).push(m));

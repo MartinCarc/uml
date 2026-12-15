@@ -117,7 +117,7 @@
       <div class="card"><h3>3 · UML Cup</h3>
         <label class="check mb"><input type="checkbox" name="cup_enabled" checked> Crear la copa de la liga (la juegan todos los equipos de la temporada)</label>
         <div class="fields"><div><label>Nombre</label><input name="cup_name" value="UML Cup"></div><input type="hidden" name="cup_legs" value="1"><div><label>Desempate</label><select name="cup_pen"><option value="true">Penales</option></select></div></div>
-        <div class="help">16 equipos: cuatro grupos de cuatro, tres fechas y dos clasificados por grupo. Cuartos, semifinales y final a partido único en estadio neutral, con tiempo extra y penales. Las entradas neutrales se reparten por mitades.</div></div>
+        <div class="help">Con 9 equipos de Premier y 9 de Championship se arman 6 grupos de 3. Pasan los 6 primeros y los 2 mejores segundos. Con 16 equipos se arman 4 grupos de 4 y pasan dos por grupo. Ambos formatos tienen tres fechas. Cuartos, semifinales y final a partido único en estadio neutral, con tiempo extra y penales. Las entradas neutrales se reparten por mitades.</div></div>
       <div class="card"><h3>4 · UML Supercup</h3><label class="check"><input type="checkbox" name="supercup_enabled" checked> Crear la Supercopa (campeón de liga vs campeón de copa; si coinciden, subcampeón de liga). Partido único con penales.</label></div>
       <div class="card"><h3>5 · Economía</h3><p class="muted small">El presupuesto inicial se entrega solo en la temporada 1 de la etapa. En las siguientes se conserva el saldo del equipo. La TV se acredita al iniciar cada temporada.</p>
         <div class="fields"><div><label>Inicial Premier (solo temporada 1)</label><input name="budget_tier1" type="number" value="${d.budget_tier1}"></div><div><label>Inicial Championship (solo temporada 1)</label><input name="budget_tier2" type="number" value="${d.budget_tier2}"></div>
@@ -133,7 +133,11 @@
     e.preventDefault(); const form = e.target; const f = new FormData(form);
     const two = f.get('mode') === 'two'; const t1 = f.getAll('t1'), t2 = two ? f.getAll('t2') : [];
     if (t1.length < 2) return toast('Elegí al menos 2 equipos para la primera división', 'error');
-    if (f.get('cup_enabled') && t1.length + t2.length !== 16) return toast('La UML Cup con grupos necesita 16 equipos. Podés crear la temporada sin copa si estás haciendo una prueba menor.', 'error');
+    const cupEnabled = f.has('cup_enabled');
+    const cupOf18 = two && t1.length === 9 && t2.length === 9;
+    if (cupEnabled && !cupOf18 && t1.length + t2.length !== 16) {
+      return toast('Para la UML Cup elegí 9 equipos por división (18 en total) o 16 equipos para el formato de cuatro grupos.', 'error');
+    }
     if (two && t2.length < 2) return toast('Elegí al menos 2 equipos para la segunda división', 'error');
     if (t1.some((id) => t2.includes(id))) return toast('Un club no puede estar en las dos divisiones', 'error');
     const config = { budget_tier1: +f.get('budget_tier1'), budget_tier2: +f.get('budget_tier2'), tv_tier1: +f.get('tv_tier1'), tv_tier2: +f.get('tv_tier2'), ticket_price: +f.get('ticket_price'), fairplay_fine: +f.get('fairplay_fine'), gym_cost: +f.get('gym_cost'), squad_limit: +f.get('squad_limit') };
@@ -142,7 +146,7 @@
       const base = { season_id: season.id, status: 'draft', points_win: +f.get('points_win') || 3, points_draw: +f.get('points_draw') || 1, promote_direct: 0, relegate_direct: 0, promotion_slots: 0 };
       const comps = [{ ...base, kind: 'league', tier: 1, name: f.get('league1_name'), format: { rounds: f.get('league1_rounds') }, relegate_direct: two ? +f.get('relegate_direct') : 0, promotion_slots: two ? +f.get('promotion_slots') : 0, sort_order: 1 }];
       if (two) comps.push({ ...base, kind: 'league', tier: 2, name: f.get('league2_name'), format: { rounds: f.get('league2_rounds') }, promote_direct: +f.get('promote_direct'), promotion_slots: +f.get('promotion_slots'), sort_order: 2 });
-      if (f.get('cup_enabled')) comps.push({ ...base, kind: 'cup', tier: 1, name: f.get('cup_name'), format: { groups: true, legs: 1, penalties: true, extra_time: true, neutral_knockout: true }, sort_order: 3 });
+      if (cupEnabled) comps.push({ ...base, kind: 'cup', tier: 1, name: f.get('cup_name'), format: { groups: true, group_size: cupOf18 ? 3 : 4, legs: 1, penalties: true, extra_time: true, neutral_knockout: true }, sort_order: 3 });
       if (f.get('supercup_enabled')) comps.push({ ...base, kind: 'supercup', tier: 1, name: 'UML Supercup', format: { legs: 1, penalties: true }, sort_order: 4 });
       const created = await q(sb().from('competitions').insert(comps).select());
       await q(sb().from('season_teams').insert([...t1.map((id) => ({ season_id: season.id, club_id: id, tier: 1 })), ...t2.map((id) => ({ season_id: season.id, club_id: id, tier: 2 }))]));
@@ -313,8 +317,10 @@
         }
       } else if (c.kind === 'cup') {
         if (c.status === 'finished') actions = `<span class="badge navy">Campeón: ${esc(club(c.champion_club_id)?.name || '?')}</span>`;
-        else actions = `${ms.length ? `<span class="muted small">Ronda ${Math.max(...ms.map((m) => m.round))} · ${pending} pendientes</span>` : `<span class="muted small">${teams.length} equipos</span>`} <button onclick="A.cupRound('${c.id}')" ${pending > 0 ? 'disabled' : ''}>${ms.length ? 'Generar siguiente ronda' : 'Sortear primera ronda'}</button>${ms.length ? ` <button class="danger sm" onclick="A.resetComp('${c.id}')">Borrar llaves</button>` : ''}`;
-        if (!ms.length && c.status !== 'finished') actions += ` <button class="sm secondary" onclick="A.cupGroups('${c.id}')" ${teams.length!==16?'disabled':''}>Sortear 4 grupos (16 equipos)</button>`;
+        else if (c.format?.groups && !ms.length) {
+          const cupOf18 = c.format.group_size === 3;
+          actions = `<span class="muted small">${teams.length} equipos</span> <button onclick="A.cupGroups('${c.id}')" ${teams.length !== (cupOf18 ? 18 : 16) ? 'disabled' : ''}>${cupOf18 ? 'Sortear 6 grupos (18 equipos)' : 'Sortear 4 grupos (16 equipos)'}</button>`;
+        } else actions = `${ms.length ? `<span class="muted small">Ronda ${Math.max(...ms.map((m) => m.round))} · ${pending} pendientes</span>` : `<span class="muted small">${teams.length} equipos</span>`} <button onclick="A.cupRound('${c.id}')" ${pending > 0 ? 'disabled' : ''}>${ms.length ? (ms.every(m => m.stage === 'group') ? 'Generar cuartos de final' : 'Generar siguiente ronda') : 'Sortear primera ronda'}</button>${ms.length ? ` <button class="danger sm" onclick="A.resetComp('${c.id}')">Borrar llaves</button>` : ''}`;
         if (c.format?.groups && c.status !== 'finished' && !ms.some((m)=>m.stage!=='group')) actions += `<form class="row mt" onsubmit="A.neutralCapacity(event,'${c.id}')"><label>Capacidad del estadio neutral <input name="capacity" type="number" min="1" max="1000000" required value="${c.format.neutral_capacity||''}"></label><button type="submit" class="sm secondary">Guardar capacidad</button></form>`;
       } else if (c.kind === 'supercup') {
         if (c.status === 'finished') actions = `<span class="badge navy">Campeón: ${esc(club(c.champion_club_id)?.name || '?')}</span>`;

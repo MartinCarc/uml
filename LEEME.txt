@@ -1,12 +1,16 @@
-UML · Ficha de un vistazo
+UML Cup con 18 equipos
 
-1. Descomprimí el ZIP.
-2. Copiá index.html, styles.css y AGENTS.md en la raíz del repositorio MartinCarc/uml.
-3. Copiá player-profile.js, pages.js, option-file.js, auctions.js y community.js
-   dentro de la carpeta js del mismo repositorio. Reemplazá los archivos anteriores
-   cuando corresponda. Subí los cambios juntos para que Vercel los publique.
-4. Cuando termine el despliegue, abrí Option File y seleccioná un jugador.
-   También podés abrir la ficha desde un plantel, Mercado, Subastas o Sorteos.
-
-No hace falta ejecutar consultas en Supabase ni volver a importar el Option File.
-LEEME.txt es únicamente la guía de instalación.
+1. En Supabase → SQL Editor, ejecutá el archivo
+   supabase/migrations/20261215_uml_cup_18.sql.
+2. En el repositorio, reemplazá index.html y AGENTS.md en la raíz y admin.js, pages.js
+   y sponsors.js dentro de la carpeta js. Publicá los cambios juntos.
+3. En Nueva temporada, elegí Dos divisiones y seleccioná 9 clubes por división.
+   Dejá marcada la UML Cup.
+4. En Admin → Competencias, usá Sortear 6 grupos (18 equipos) y configurá
+   la capacidad del estadio neutral.
+5. En Admin → Calendario, agregá las tres fechas de grupos de la UML Cup
+   en el orden que corresponda. Cada turno cuenta seis partidos.
+6. Después de cargar los 18 resultados, usá Generar cuartos de final en
+   Admin → Competencias. Clasifican los seis primeros y los dos mejores
+   segundos. Los empates exactos se resuelven por un orden sorteado
+   y guardado al armar los grupos.
