@@ -1,16 +1,11 @@
-UML Cup con 18 equipos
+UML · Separador de miles en toda la app
 
-1. En Supabase → SQL Editor, ejecutá el archivo
-   supabase/migrations/20261215_uml_cup_18.sql.
-2. En el repositorio, reemplazá index.html y AGENTS.md en la raíz y admin.js, pages.js
-   y sponsors.js dentro de la carpeta js. Publicá los cambios juntos.
-3. En Nueva temporada, elegí Dos divisiones y seleccioná 9 clubes por división.
-   Dejá marcada la UML Cup.
-4. En Admin → Competencias, usá Sortear 6 grupos (18 equipos) y configurá
-   la capacidad del estadio neutral.
-5. En Admin → Calendario, agregá las tres fechas de grupos de la UML Cup
-   en el orden que corresponda. Cada turno cuenta seis partidos.
-6. Después de cargar los 18 resultados, usá Generar cuartos de final en
-   Admin → Competencias. Clasifican los seis primeros y los dos mejores
-   segundos. Los empates exactos se resuelven por un orden sorteado
-   y guardado al armar los grupos.
+1. Descomprimí el ZIP.
+2. Reemplazá index.html en la raíz del repositorio.
+3. Copiá todos los archivos de la carpeta js del ZIP a la carpeta js del
+   repositorio. Subí todos los cambios juntos para que Vercel los publique.
+4. Cuando Vercel termine, probá escribir 1234567 en un campo de monto.
+   La app lo muestra como 1.234.567. Los campos que admiten decimales
+   usan coma, como 1.234,50.
+
+La actualización no requiere cambios en Supabase.

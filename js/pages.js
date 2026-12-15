@@ -237,8 +237,8 @@
     const both = [...squad(h.id), ...squad(a.id)];
     const needPens = c.kind !== 'league' && m.stage !== 'group' && c.format?.penalties !== false;
     modal(`<h2>${esc(h.name)} vs ${esc(a.name)}</h2><form onsubmit="A.saveResult(event,'${mid}')">${m.neutral ? '<p class="alert info">Estadio neutral. Cargá el marcador final después del tiempo extra y, si sigue empatado, los penales.</p>' : ''}
-      <div class="fields"><div><label>${esc(h.name)}</label><input name="home" type="number" min="0" value="${m.home_goals ?? 0}" required></div><div><label>${esc(a.name)}</label><input name="away" type="number" min="0" value="${m.away_goals ?? 0}" required></div></div>
-      ${needPens ? `<div class="fields"><div><label>Penales ${esc(h.short_name || h.name)} (si hubo)</label><input name="home_pens" type="number" min="0" value="${m.home_pens ?? ''}"></div><div><label>Penales ${esc(a.short_name || a.name)}</label><input name="away_pens" type="number" min="0" value="${m.away_pens ?? ''}"></div></div>` : ''}
+      <div class="fields"><div><label>${esc(h.name)}</label>${U.numberInput({ name: 'home', min: '0', value: m.home_goals ?? 0, required: true })}</div><div><label>${esc(a.name)}</label>${U.numberInput({ name: 'away', min: '0', value: m.away_goals ?? 0, required: true })}</div></div>
+      ${needPens ? `<div class="fields"><div><label>Penales ${esc(h.short_name || h.name)} (si hubo)</label>${U.numberInput({ name: 'home_pens', min: '0', value: m.home_pens ?? '' })}</div><div><label>Penales ${esc(a.short_name || a.name)}</label>${U.numberInput({ name: 'away_pens', min: '0', value: m.away_pens ?? '' })}</div></div>` : ''}
       <div class="row between"><label style="margin:0">Goles, tarjetas y lesiones</label><button type="button" class="secondary xs" onclick="A.addEventRow('${mid}')">+ Agregar</button></div>
       <div id="events" class="mt"></div>
       <div class="fields mt">

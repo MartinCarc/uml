@@ -103,13 +103,13 @@
         <div><label>Modo</label><select name="mode"><option value="one">Una liga</option><option value="two">Dos divisiones (Premier + Championship)</option></select></div></div></div>
       <div class="card"><h3>2 · Ligas</h3>
         <div class="fields"><div><label>Nombre de la liga / primera división</label><input name="league1_name" value="UML Premier" required></div><div><label>Formato</label><select name="league1_rounds"><option value="double">Ida y vuelta</option><option value="single">Una rueda</option></select></div>
-          <div><label>Puntos por victoria</label><input name="points_win" type="number" value="3"></div><div><label>Puntos por empate</label><input name="points_draw" type="number" value="1"></div></div>
+          <div><label>Puntos por victoria</label>${U.numberInput({ name: 'points_win', value: '3' })}</div><div><label>Puntos por empate</label>${U.numberInput({ name: 'points_draw', value: '1' })}</div></div>
         <div class="kicker mb">Equipos de la primera división <span class="muted" id="cnt1"></span></div>
         <div class="check-list mb">${clubs.map((c) => clubCheck(c, 1)).join('') || '<span class="muted">Primero creá clubes desde <a href="#/clubes">Administrar clubes</a>.</span>'}</div>
         <div id="wiz-two" style="display:none">
           <div class="hr"></div>
           <div class="fields"><div><label>Nombre de la segunda división</label><input name="league2_name" value="UML Championship"></div><div><label>Formato</label><select name="league2_rounds"><option value="double">Ida y vuelta</option><option value="single">Una rueda</option></select></div>
-            <div><label>Descienden directo de Premier</label><input name="relegate_direct" type="number" min="0" value="2"></div><div><label>Ascienden directo de Championship</label><input name="promote_direct" type="number" min="0" value="2"></div><div><label>Equipos por lado en promoción</label><input name="promotion_slots" type="number" min="0" value="1"></div></div>
+            <div><label>Descienden directo de Premier</label>${U.numberInput({ name: 'relegate_direct', min: '0', value: '2' })}</div><div><label>Ascienden directo de Championship</label>${U.numberInput({ name: 'promote_direct', min: '0', value: '2' })}</div><div><label>Equipos por lado en promoción</label>${U.numberInput({ name: 'promotion_slots', min: '0', value: '1' })}</div></div>
           <div class="help mb">La promoción es ida y vuelta: ida en cancha del equipo de Championship, vuelta en cancha del de Premier; penales si el global empata.</div>
           <div class="kicker mb">Equipos de la segunda división <span class="muted" id="cnt2"></span></div>
           <div class="check-list mb">${clubs.map((c) => clubCheck(c, 2)).join('')}</div>
@@ -120,17 +120,17 @@
         <div class="help">Con 9 equipos de Premier y 9 de Championship se arman 6 grupos de 3. Pasan los 6 primeros y los 2 mejores segundos. Con 16 equipos se arman 4 grupos de 4 y pasan dos por grupo. Ambos formatos tienen tres fechas. Cuartos, semifinales y final a partido único en estadio neutral, con tiempo extra y penales. Las entradas neutrales se reparten por mitades.</div></div>
       <div class="card"><h3>4 · UML Supercup</h3><label class="check"><input type="checkbox" name="supercup_enabled" checked> Crear la Supercopa (campeón de liga vs campeón de copa; si coinciden, subcampeón de liga). Partido único con penales.</label></div>
       <div class="card"><h3>5 · Economía</h3><p class="muted small">El presupuesto inicial se entrega solo en la temporada 1 de la etapa. En las siguientes se conserva el saldo del equipo. La TV se acredita al iniciar cada temporada.</p>
-        <div class="fields"><div><label>Inicial Premier (solo temporada 1)</label><input name="budget_tier1" type="number" value="${d.budget_tier1}"></div><div><label>Inicial Championship (solo temporada 1)</label><input name="budget_tier2" type="number" value="${d.budget_tier2}"></div>
-          <div><label>TV · Premier (cada temporada)</label><input name="tv_tier1" type="number" value="${d.tv_tier1}"></div><div><label>TV · Championship (cada temporada)</label><input name="tv_tier2" type="number" value="${d.tv_tier2}"></div>
-          <div><label>Precio de entrada</label><input name="ticket_price" type="number" value="${d.ticket_price}"></div><div><label>Multa de fair play</label><input name="fairplay_fine" type="number" value="${d.fairplay_fine}"></div>
-          <div><label>Costo del gimnasio</label><input name="gym_cost" type="number" value="${d.gym_cost}"></div><div><label>Tope de plantel</label><input name="squad_limit" type="number" value="${d.squad_limit}"></div></div>
+        <div class="fields"><div><label>Inicial Premier (solo temporada 1)</label>${U.numberInput({ name: 'budget_tier1', value: d.budget_tier1 })}</div><div><label>Inicial Championship (solo temporada 1)</label>${U.numberInput({ name: 'budget_tier2', value: d.budget_tier2 })}</div>
+          <div><label>TV · Premier (cada temporada)</label>${U.numberInput({ name: 'tv_tier1', value: d.tv_tier1 })}</div><div><label>TV · Championship (cada temporada)</label>${U.numberInput({ name: 'tv_tier2', value: d.tv_tier2 })}</div>
+          <div><label>Precio de entrada</label>${U.numberInput({ name: 'ticket_price', value: d.ticket_price })}</div><div><label>Multa de fair play</label>${U.numberInput({ name: 'fairplay_fine', value: d.fairplay_fine })}</div>
+          <div><label>Costo del gimnasio</label>${U.numberInput({ name: 'gym_cost', value: d.gym_cost })}</div><div><label>Tope de plantel</label>${U.numberInput({ name: 'squad_limit', value: d.squad_limit })}</div></div>
         <div class="help">Ocupación por posición (100/85/70/55/40 %), multiplicadores por tipo de partido, sanciones (roja 2, doble amarilla 1, 3 amarillas = 1) y lesiones (leve 2, grave 4) ya vienen configurados y se pueden ajustar después desde Admin → Temporada.</div></div>
       <div class="row"><button type="submit" class="navy">Crear temporada</button><a class="btn secondary" href="#/">Cancelar</a></div></form>`;
     A.wizardUpdate($('#app form'));
   });
   A.wizardUpdate = (form) => { const two = form.mode.value === 'two'; $('#wiz-two').style.display = two ? '' : 'none'; const n1 = form.querySelectorAll('[name=t1]:checked').length, n2 = form.querySelectorAll('[name=t2]:checked').length; $('#cnt1').textContent = `(${n1} seleccionados)`; $('#cnt2').textContent = `(${n2} seleccionados)`; };
   A.createSeason = async (e) => {
-    e.preventDefault(); const form = e.target; const f = new FormData(form);
+    e.preventDefault(); const form = e.target; const f = U.numericFormData(form);
     const two = f.get('mode') === 'two'; const t1 = f.getAll('t1'), t2 = two ? f.getAll('t2') : [];
     if (t1.length < 2) return toast('Elegí al menos 2 equipos para la primera división', 'error');
     const cupEnabled = f.has('cup_enabled');
@@ -172,9 +172,9 @@
   // ---- Temporada ----
   async function tabSeason() {
     const s = S.season; const c = cfg();
-    const num = (k, label) => `<div><label>${label}</label><input name="${k}" type="number" step="any" value="${c[k]}"></div>`;
-    const occ = (k, label) => `<div><label>${label}</label><input name="occ_${k}" type="number" step="0.05" min="0" max="1" value="${c.occupancy[k]}"></div>`;
-    const mul = (k, label) => `<div><label>${label}</label><input name="mul_${k}" type="number" step="0.05" min="0" value="${c.multipliers[k]}"></div>`;
+    const num = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: k, step: 'any', value: c[k] })}</div>`;
+    const occ = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: `occ_${k}`, step: '0.05', min: '0', max: '1', value: c.occupancy[k] })}</div>`;
+    const mul = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: `mul_${k}`, step: '0.05', min: '0', value: c.multipliers[k] })}</div>`;
     return `<div class="grid c2">
       <div class="card"><h3>Estado</h3>
         ${s.status === 'draft' ? `<p>La temporada está en preparación. Al iniciarla se conserva el saldo final de cada equipo y se acredita la TV según su división actual. El presupuesto inicial se entrega únicamente en la primera temporada de la etapa. Los sponsors elegidos se pagan al inicio. Antes, asigná los DTs y cargá los planteles.</p><button class="navy" onclick="A.startSeason()">Iniciar temporada</button>` : ''}
@@ -228,7 +228,7 @@
     const c = id ? (club(id) || (await q(sb().from('clubs').select('*').eq('id', id).single()))) : {};
     modal(`<h2>${id ? 'Editar club' : 'Nuevo club'}</h2><form onsubmit="A.saveClub(event,'${id || ''}')">
       <div class="fields"><div><label>Nombre</label><input name="name" value="${esc(c.name || '')}" required></div><div><label>Abreviatura</label><input name="short_name" maxlength="4" value="${esc(c.short_name || '')}"></div><div><label>Color principal</label><input name="color" type="color" value="${esc(c.color || '#1F5FC4')}"></div><div><label>Color secundario</label><input name="secondary_color" type="color" value="${esc(c.secondary_color || '#ffffff')}"></div></div>
-      <div class="fields"><div><label>Estadio</label><input name="stadium_name" value="${esc(c.stadium_name || '')}"></div><div><label>Capacidad real</label><input name="stadium_capacity" type="number" min="1000" value="${c.stadium_capacity || 40000}" required></div></div>
+      <div class="fields"><div><label>Estadio</label><input name="stadium_name" value="${esc(c.stadium_name || '')}"></div><div><label>Capacidad real</label>${U.numberInput({ name: 'stadium_capacity', min: '1000', value: c.stadium_capacity || 40000, required: true })}</div></div>
       <div class="field"><label>Foto del estadio (JPG, PNG o WebP, hasta 5 MB)</label><input name="stadium_file" type="file" accept="image/jpeg,image/png,image/webp"></div><div class="field"><label>O enlace de foto del estadio</label><input name="stadium_photo_url" type="url" value="${esc(c.stadium_photo_url || '')}"></div>
       <div class="field"><label>Escudo (URL de imagen PNG)</label><input name="crest_url" type="url" value="${esc(c.crest_url || '')}" placeholder="https://…"><div class="help">La subida directa de escudos llega en la etapa de imágenes; por ahora pegá un link.</div></div>
       ${!id && editingSeasonClubs() && S.season.status === 'draft' ? `<label class="check mb"><input type="checkbox" name="add" checked> Sumar a esta temporada ${S.season.mode === 'two' ? '<select name="tier" style="width:auto;margin-left:8px"><option value="1">Premier</option><option value="2">Championship</option></select>' : ''}</label>` : ''}
@@ -259,7 +259,7 @@
     try { await q(sb().from('season_teams').update({ tier: +tier }).eq('id', stId)); const leagues = S.competitions.filter((c) => c.kind === 'league'); await q(sb().from('competition_teams').delete().eq('club_id', t.club_id).in('competition_id', leagues.map((c) => c.id))); const L = leagues.find((c) => c.tier === +tier); if (L) await q(sb().from('competition_teams').insert({ competition_id: L.id, club_id: t.club_id })); toast('División cambiada', 'ok'); refresh(); } catch (x) { err(x); }
   };
   A.assignManager = async (stId, uid) => { try { await q(sb().from('season_teams').update({ manager_id: uid || null }).eq('id', stId)); toast('DT asignado', 'ok'); refresh(); } catch (x) { err(x); } };
-  A.budgetModal = (clubId) => { const t = st(clubId); modal(`<h2>Ajustar presupuesto</h2><p>${clubLabel(clubId, false)} · actual <span class="money">${fmt(t.budget)}</span></p><form onsubmit="A.adjustBudget(event,'${clubId}')"><div class="field"><label>Monto (negativo para descontar)</label><input name="amount" type="number" required></div><div class="field"><label>Motivo (queda en el libro de caja)</label><input name="desc" required placeholder="Premio, multa, corrección…"></div><div class="row"><button type="submit">Aplicar</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`); };
+  A.budgetModal = (clubId) => { const t = st(clubId); modal(`<h2>Ajustar presupuesto</h2><p>${clubLabel(clubId, false)} · actual <span class="money">${fmt(t.budget)}</span></p><form onsubmit="A.adjustBudget(event,'${clubId}')"><div class="field"><label>Monto (negativo para descontar)</label>${U.numberInput({ name: 'amount', required: true })}</div><div class="field"><label>Motivo (queda en el libro de caja)</label><input name="desc" required placeholder="Premio, multa, corrección…"></div><div class="row"><button type="submit">Aplicar</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`); };
   A.adjustBudget = async (e, clubId) => { e.preventDefault(); const f = U.formData(e.target); try { await rpc('adjust_budget', { p_season: S.sid, p_club: clubId, p_amount: +f.amount, p_desc: f.desc }); closeModal(); toast('Presupuesto actualizado', 'ok'); refresh(); } catch (x) { err(x); } };
 
   // ---- Jugadores ----
@@ -271,8 +271,8 @@
     return `<div class="grid c2">
       <div class="card"><h3>Agregar jugador manualmente</h3><form onsubmit="A.addPlayer(event)">
         <div class="field"><label>Nombre</label><input name="name" required></div>
-        <div class="fields"><div><label>Posición</label><select name="position">${Object.entries(POS).map(([k, v]) => opt(k, `${k} · ${v}`, 'MC')).join('')}</select></div><div><label>Edad</label><input name="age" type="number" min="15" max="45" value="25" required></div><div><label>Media</label><input name="overall" type="number" min="1" max="99"></div><div><label>Dorsal</label><input name="number" type="number" min="1" max="99"></div></div>
-        <div class="fields"><div><label>Valor</label><input name="value" type="number" min="0" value="1000000"></div><div><label>Equipo</label><select name="club_id">${teamOpts('')}</select></div></div>
+        <div class="fields"><div><label>Posición</label><select name="position">${Object.entries(POS).map(([k, v]) => opt(k, `${k} · ${v}`, 'MC')).join('')}</select></div><div><label>Edad</label>${U.numberInput({ name: 'age', min: '15', max: '45', value: '25', required: true })}</div><div><label>Media</label>${U.numberInput({ name: 'overall', min: '1', max: '99' })}</div><div><label>Dorsal</label>${U.numberInput({ name: 'number', min: '1', max: '99' })}</div></div>
+        <div class="fields"><div><label>Valor</label>${U.numberInput({ name: 'value', min: '0', value: '1000000' })}</div><div><label>Equipo</label><select name="club_id">${teamOpts('')}</select></div></div>
         <button type="submit">Agregar</button></form></div>
       <div class="card"><h3>Importar varios</h3><p class="muted small">Un jugador por línea: <code>Nombre, POS, Edad, Media, Valor, Dorsal</code>. POS: ${Object.keys(POS).join(' ')}. Ej: <code>Lautaro Martínez, DC, 29, 88, 60000000, 10</code></p>
         <form onsubmit="A.importPlayers(event)"><div class="field"><textarea name="text" rows="7"></textarea></div><div class="field"><label>Asignar a</label><select name="club_id">${teamOpts('')}</select></div><button type="submit">Importar</button></form></div></div>
@@ -294,8 +294,8 @@
     const p = player(id);
     modal(`<h2>Editar jugador</h2><form onsubmit="A.savePlayer(event,'${id}')">
       <div class="field"><label>Nombre</label><input name="name" value="${esc(p.name)}" required></div>
-      <div class="fields"><div><label>Posición</label><select name="position">${Object.entries(POS).map(([k, v]) => opt(k, `${k} · ${v}`, p.position)).join('')}</select></div><div><label>Edad</label><input name="age" type="number" value="${p.age}"></div><div><label>Media</label><input name="overall" type="number" value="${p.overall ?? ''}"></div><div><label>Dorsal</label><input name="number" type="number" value="${p.number ?? ''}"></div></div>
-      <div class="field"><label>Valor</label><input name="value" type="number" min="0" value="${p.value}" required></div>
+      <div class="fields"><div><label>Posición</label><select name="position">${Object.entries(POS).map(([k, v]) => opt(k, `${k} · ${v}`, p.position)).join('')}</select></div><div><label>Edad</label>${U.numberInput({ name: 'age', value: p.age })}</div><div><label>Media</label>${U.numberInput({ name: 'overall', value: p.overall ?? '' })}</div><div><label>Dorsal</label>${U.numberInput({ name: 'number', value: p.number ?? '' })}</div></div>
+      <div class="field"><label>Valor</label>${U.numberInput({ name: 'value', min: '0', value: p.value, required: true })}</div>
       <div class="field"><label>Foto (URL)</label><input name="photo_url" type="url" value="${esc(U.playerPhotoURL(p))}"></div>
       <div class="row"><button type="submit">Guardar</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`);
   };
@@ -321,7 +321,7 @@
           const cupOf18 = c.format.group_size === 3;
           actions = `<span class="muted small">${teams.length} equipos</span> <button onclick="A.cupGroups('${c.id}')" ${teams.length !== (cupOf18 ? 18 : 16) ? 'disabled' : ''}>${cupOf18 ? 'Sortear 6 grupos (18 equipos)' : 'Sortear 4 grupos (16 equipos)'}</button>`;
         } else actions = `${ms.length ? `<span class="muted small">Ronda ${Math.max(...ms.map((m) => m.round))} · ${pending} pendientes</span>` : `<span class="muted small">${teams.length} equipos</span>`} <button onclick="A.cupRound('${c.id}')" ${pending > 0 ? 'disabled' : ''}>${ms.length ? (ms.every(m => m.stage === 'group') ? 'Generar cuartos de final' : 'Generar siguiente ronda') : 'Sortear primera ronda'}</button>${ms.length ? ` <button class="danger sm" onclick="A.resetComp('${c.id}')">Borrar llaves</button>` : ''}`;
-        if (c.format?.groups && c.status !== 'finished' && !ms.some((m)=>m.stage!=='group')) actions += `<form class="row mt" onsubmit="A.neutralCapacity(event,'${c.id}')"><label>Capacidad del estadio neutral <input name="capacity" type="number" min="1" max="1000000" required value="${c.format.neutral_capacity||''}"></label><button type="submit" class="sm secondary">Guardar capacidad</button></form>`;
+        if (c.format?.groups && c.status !== 'finished' && !ms.some((m)=>m.stage!=='group')) actions += `<form class="row mt" onsubmit="A.neutralCapacity(event,'${c.id}')"><label>Capacidad del estadio neutral ${U.numberInput({ name: 'capacity', min: '1', max: '1000000', required: true, value: c.format.neutral_capacity||'' })}</label><button type="submit" class="sm secondary">Guardar capacidad</button></form>`;
       } else if (c.kind === 'supercup') {
         if (c.status === 'finished') actions = `<span class="badge navy">Campeón: ${esc(club(c.champion_club_id)?.name || '?')}</span>`;
         else if (ms.length) actions = `<span class="muted small">${pending ? 'Partido pendiente' : 'Jugado'}</span> ${pending === 0 ? `<button onclick="A.cupRound('${c.id}')">Definir campeón</button>` : ''}`;
@@ -392,7 +392,7 @@
   // ---- Sanciones ----
   async function tabSanctions() {
     return `<div class="card"><h3>Sanciones vigentes (${S.sanctions.length})</h3><div class="table-wrap"><table><thead><tr><th>Jugador</th><th>Equipo</th><th>Motivo</th><th>Alcance</th><th class="num">Faltan</th><th></th></tr></thead><tbody>${S.sanctions.map((s) => `<tr><td><b>${esc(s.player_name)}</b></td><td>${clubLabel(s.club_id)}</td><td>${SANC[s.type]} ${esc(s.note || '')}</td><td class="muted small">${s.competition_id ? esc(comp(s.competition_id)?.name) : 'Todas'}</td><td class="num b">${s.remaining}</td><td class="right"><button class="xs secondary" onclick="A.liftSanction('${s.id}')">Levantar</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Sin sanciones vigentes.</td></tr>'}</tbody></table></div></div>
-      <div class="card"><h3>Sanción manual</h3><form class="row" onsubmit="A.addSanction(event)"><select name="player" style="flex:2;min-width:180px">${S.players.filter((p) => p.club_id).map((p) => opt(p.id, `${p.name} (${club(p.club_id)?.short_name || club(p.club_id)?.name})`)).join('')}</select><select name="comp" style="width:auto"><option value="">Todas las competencias</option>${S.competitions.map((c) => opt(c.id, c.name)).join('')}</select><input name="matches" type="number" min="1" value="1" style="width:80px"><input name="note" placeholder="Motivo" style="flex:1"><button type="submit">Aplicar</button></form></div>`;
+      <div class="card"><h3>Sanción manual</h3><form class="row" onsubmit="A.addSanction(event)"><select name="player" style="flex:2;min-width:180px">${S.players.filter((p) => p.club_id).map((p) => opt(p.id, `${p.name} (${club(p.club_id)?.short_name || club(p.club_id)?.name})`)).join('')}</select><select name="comp" style="width:auto"><option value="">Todas las competencias</option>${S.competitions.map((c) => opt(c.id, c.name)).join('')}</select>${U.numberInput({ name: 'matches', min: '1', value: '1', style: 'width:80px' })}<input name="note" placeholder="Motivo" style="flex:1"><button type="submit">Aplicar</button></form></div>`;
   }
   A.liftSanction = (id) => U.confirmDo('¿Levantar la sanción?', async () => { await rpc('lift_sanction', { p_sanction: id }); refresh(); });
   A.addSanction = async (e) => { e.preventDefault(); const f = U.formData(e.target); try { await rpc('add_sanction', { p_player: f.player, p_season: S.sid, p_competition: f.comp || null, p_matches: +f.matches, p_note: f.note }); toast('Sanción aplicada', 'ok'); refresh(); } catch (x) { err(x); } };

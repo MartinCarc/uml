@@ -121,7 +121,7 @@
     return `
       <div class="kicker mb">Pido de ${esc(club(sellerId)?.name)}</div><div class="check-list mb">${theirSquad.map((p) => check(p, 'ask', prefill.ask)).join('')}</div>
       ${prefill.loan ? '' : `<div class="kicker mb">Entrego de mi equipo (opcional)</div><div class="check-list mb">${mySquad.map((p) => check(p, 'give', prefill.give)).join('')}</div>`}
-      <div class="fields"><div><label>Dinero que pago (${U.CUR})</label><input name="money_give" type="number" min="0" step="100000" value="${prefill.money_give ?? 0}"></div><div><label>Dinero que pido a cambio (${U.CUR})</label><input name="money_ask" type="number" min="0" step="100000" value="${prefill.money_ask ?? 0}"></div></div>
+      <div class="fields"><div><label>Dinero que pago (${U.CUR})</label>${U.numberInput({ name: 'money_give', min: '0', step: '100000', value: prefill.money_give ?? 0 })}</div><div><label>Dinero que pido a cambio (${U.CUR})</label>${U.numberInput({ name: 'money_ask', min: '0', step: '100000', value: prefill.money_ask ?? 0 })}</div></div>
       <div class="help">Disponible: <b>${fmt(available(my))}</b> · Plantel: ${squadCountLabel(my)} (tope ${cfg().squad_limit}). El dinero va en un solo sentido.</div>`;
   }
   A.offerModal = (sellerId, pid, loan = false) => {
@@ -130,7 +130,7 @@
       <form onsubmit="A.sendOffer(event,'${sellerId}',${loan})">${offerForm(sellerId, { ask: pid ? [pid] : [], loan, money_give: player(pid)?.value || 0 })}
       <div class="row"><button type="submit">Enviar oferta</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`, true);
   };
-  const readOffer = (form) => { const f = new FormData(form); return { ask: f.getAll('ask'), give: f.getAll('give'), money_give: Number(f.get('money_give') || 0), money_ask: Number(f.get('money_ask') || 0) }; };
+  const readOffer = (form) => { const f = U.numericFormData(form); return { ask: f.getAll('ask'), give: f.getAll('give'), money_give: Number(f.get('money_give') || 0), money_ask: Number(f.get('money_ask') || 0) }; };
   A.sendOffer = async (e, sellerId, loan) => {
     e.preventDefault(); const o = readOffer(e.target);
     try { await rpc('create_offer', { p_season: S.sid, p_buyer: S.myClub, p_seller: sellerId, p_ask: o.ask, p_give: o.give, p_money_give: o.money_give, p_money_ask: o.money_ask, p_is_loan: loan }); closeModal(); toast('Oferta enviada. El otro DT tiene que responder.', 'ok'); mTab = 'ofertas'; refresh(); } catch (x) { err(x); }
@@ -144,7 +144,7 @@
       <form onsubmit="A.sendCounter(event,'${oid}')">
         <div class="kicker mb">Jugadores de ${esc(club(sellerId)?.name)} que pasan a ${esc(club(buyerId)?.name)}</div><div class="check-list mb">${squad(sellerId).filter((p) => !p.loan_from_club_id).map((p) => check(p, 'ask', o.players_ask)).join('')}</div>
         ${o.is_loan ? '' : `<div class="kicker mb">Jugadores de ${esc(club(buyerId)?.name)} que pasan a ${esc(club(sellerId)?.name)}</div><div class="check-list mb">${squad(buyerId).filter((p) => !p.loan_from_club_id).map((p) => check(p, 'give', o.players_give)).join('')}</div>`}
-        <div class="fields"><div><label>Dinero que paga ${esc(club(buyerId)?.name)}</label><input name="money_give" type="number" min="0" step="100000" value="${o.money_give}"></div><div><label>Dinero que paga ${esc(club(sellerId)?.name)}</label><input name="money_ask" type="number" min="0" step="100000" value="${o.money_ask}"></div></div>
+        <div class="fields"><div><label>Dinero que paga ${esc(club(buyerId)?.name)}</label>${U.numberInput({ name: 'money_give', min: '0', step: '100000', value: o.money_give })}</div><div><label>Dinero que paga ${esc(club(sellerId)?.name)}</label>${U.numberInput({ name: 'money_ask', min: '0', step: '100000', value: o.money_ask })}</div></div>
         <div class="row"><button type="submit">Enviar contraoferta</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`, true);
   };
   A.sendCounter = async (e, oid) => { e.preventDefault(); const o = readOffer(e.target); try { await rpc('counter_offer', { p_offer: oid, p_ask: o.ask, p_give: o.give, p_money_give: o.money_give, p_money_ask: o.money_ask }); closeModal(); toast('Contraoferta enviada', 'ok'); refresh(); } catch (x) { err(x); } };
@@ -288,10 +288,10 @@
   A.editMyPlayer = (pid) => {
     const p = player(pid);
     modal(`<h2>${U.playerLabel(p)}</h2><form onsubmit="A.saveMyPlayer(event,'${pid}')">
-      <div class="fields"><div><label>Valor (${U.CUR})</label><input name="value" type="number" min="0" step="1" value="${p.value ?? 0}" required></div><div><label>Dorsal</label><input name="number" type="number" min="1" max="99" value="${p.number ?? ''}"></div></div>
+      <div class="fields"><div><label>Valor (${U.CUR})</label>${U.numberInput({ name: 'value', min: '0', step: '1', value: p.value ?? 0, required: true })}</div><div><label>Dorsal</label>${U.numberInput({ name: 'number', min: '1', max: '99', value: p.number ?? '' })}</div></div>
       <label class="check mb"><input type="checkbox" name="transfer" ${p.transfer_listed ? 'checked' : ''}> Transferible (aparece en el mercado)</label>
       <label class="check mb"><input type="checkbox" name="loan" ${p.loan_listed ? 'checked' : ''}> Cedible a préstamo</label>
       <div class="row"><button type="submit">Guardar</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`);
   };
-  A.saveMyPlayer = async (e, pid) => { e.preventDefault(); const f = new FormData(e.target); try { await rpc('update_my_player', { p_player: pid, p_season: S.sid, p_price: Number(f.get('value')), p_number: f.get('number') ? Number(f.get('number')) : null, p_transfer: !!f.get('transfer'), p_loan: !!f.get('loan') }); closeModal(); toast('Guardado', 'ok'); refresh(); } catch (x) { err(x); } };
+  A.saveMyPlayer = async (e, pid) => { e.preventDefault(); const f = U.numericFormData(e.target); try { await rpc('update_my_player', { p_player: pid, p_season: S.sid, p_price: Number(f.get('value')), p_number: f.get('number') ? Number(f.get('number')) : null, p_transfer: !!f.get('transfer'), p_loan: !!f.get('loan') }); closeModal(); toast('Guardado', 'ok'); refresh(); } catch (x) { err(x); } };
 })();

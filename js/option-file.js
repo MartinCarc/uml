@@ -25,14 +25,18 @@
       const facets=version?await rpc('of_facets',{}):{teams:[]}; if(token!==sequence)return;
       teams=facets.teams||[];
       $('#app').innerHTML=pageHead('Option File',version?`${esc(version.name)} · Actualizado ${U.datetime(version.activated_at)} · ${version.expected_count.toLocaleString('es-AR')} jugadores`:'Base de jugadores de PES 2013',administratorButton())+
-        (!version?'<div class="card empty">Todavía no hay un Option File cargado. El administrador puede subir el CSV desde esta sección.</div>':`<div class="card"><form class="of-filters" id="of-search-form"><div class="field of-search"><label for="of-search">Buscar jugador o ID</label><input id="of-search" value="${esc(filters.search)}" placeholder="Nombre, apellido o ID"></div><div class="field"><label for="of-team">Equipo del EDIT</label><select id="of-team"><option value="">Todos</option>${teams.map(t=>opt(t||EMPTY_TEAM,t||'Sin equipo en EDIT',filters.team)).join('')}</select></div><div class="field"><label for="of-position">Posición natural o alternativa</label><select id="of-position"><option value="">Todas</option>${Object.keys(U.POS).map(p=>opt(p,p,filters.position)).join('')}</select></div><div class="field"><label for="of-age">Edad máxima</label><input id="of-age" type="number" min="15" max="65" value="${esc(filters.age)}"></div><div class="field"><label for="of-overall">Media mínima</label><input id="of-overall" type="number" min="0" max="199" value="${esc(filters.overall)}"></div><div class="field"><label for="of-sort">Ordenar</label><select id="of-sort">${[['name','Nombre'],['overall','Media'],['age','Edad']].map(([v,t])=>opt(v,t,filters.sort)).join('')}</select></div><button>Buscar</button></form></div><div class="card" id="of-results"></div>`);
+        (!version?'<div class="card empty">Todavía no hay un Option File cargado. El administrador puede subir el CSV desde esta sección.</div>':`<div class="card"><form class="of-filters" id="of-search-form"><div class="field of-search"><label for="of-search">Buscar jugador o ID</label><input id="of-search" value="${esc(filters.search)}" placeholder="Nombre, apellido o ID"></div><div class="field"><label for="of-team">Equipo del EDIT</label><select id="of-team"><option value="">Todos</option>${teams.map(t=>opt(t||EMPTY_TEAM,t||'Sin equipo en EDIT',filters.team)).join('')}</select></div><div class="field"><label for="of-position">Posición natural o alternativa</label><select id="of-position"><option value="">Todas</option>${Object.keys(U.POS).map(p=>opt(p,p,filters.position)).join('')}</select></div><div class="field"><label for="of-age">Edad máxima</label>${U.numberInput({ id: 'of-age', min: '15', max: '65', value: filters.age })}</div><div class="field"><label for="of-overall">Media mínima</label>${U.numberInput({ id: 'of-overall', min: '0', max: '199', value: filters.overall })}</div><div class="field"><label for="of-sort">Ordenar</label><select id="of-sort">${[['name','Nombre'],['overall','Media'],['age','Edad']].map(([v,t])=>opt(v,t,filters.sort)).join('')}</select></div><button>Buscar</button></form></div><div class="card" id="of-results"></div>`);
       if(version){$('#of-search-form').onsubmit=e=>{e.preventDefault();readFilters();results();}; await results();}
     } catch(e) {
       if(token!==sequence)return;
       $('#app').innerHTML=pageHead('Option File')+`<div class="card"><p>${esc(errorText(e))}</p><p class="small muted">Si es la primera instalación, aplicá la migración de Option File en Supabase.</p></div>`;
     }
   });
-  function readFilters(){for(const key of ['search','team','position','age','overall','sort'])filters[key]=$('#of-'+key).value;filters.page=0;}
+  function readFilters(){
+    for(const key of ['search','team','position','sort'])filters[key]=$('#of-'+key).value;
+    for(const key of ['age','overall'])filters[key]=U.numberValue($('#of-'+key));
+    filters.page=0;
+  }
   async function results(){
     const token=++sequence,host=$('#of-results'); if(!host)return;
     host.innerHTML='<div class="loading">Buscando jugadores…</div>';
@@ -164,19 +168,25 @@
   }
   function selectedRows(){
     const selected=[...picker.selected.values()];
-    $('#of-pick-selected').innerHTML=`<h3>Seleccionados (${selected.length}) · revisar antes de incorporar</h3>`+(selected.length?`<div class="table-wrap"><table><thead><tr><th>Jugador</th><th>Valor inicial UML</th><th>Dorsal UML</th><th></th></tr></thead><tbody>${selected.map(p=>`<tr><td>${U.playerLabel(p)}</td><td><input class="of-roster-values" aria-label="Valor de ${esc(p.name)}" type="number" min="0" max="1000000000000" step="1" data-of-value="${p.pes_id}" value="${p.value}"></td><td><input class="of-roster-values" aria-label="Dorsal de ${esc(p.name)}" type="number" min="1" max="99" data-of-number="${p.pes_id}" value="${p.number||''}"></td><td><button class="xs secondary" data-of-remove="${p.pes_id}">Quitar</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small muted">Todavía no seleccionaste jugadores.</p>');
+    $('#of-pick-selected').innerHTML=`<h3>Seleccionados (${selected.length}) · revisar antes de incorporar</h3>`+(selected.length?`<div class="table-wrap"><table><thead><tr><th>Jugador</th><th>Valor inicial UML</th><th>Dorsal UML</th><th></th></tr></thead><tbody>${selected.map(p=>`<tr><td>${U.playerLabel(p)}</td><td>${U.numberInput({ 'class': 'of-roster-values', 'aria-label': `Valor de ${p.name}`, min: '0', max: '1000000000000', step: '1', 'data-of-value': p.pes_id, value: p.value })}</td><td>${U.numberInput({ 'class': 'of-roster-values', 'aria-label': `Dorsal de ${p.name}`, min: '1', max: '99', 'data-of-number': p.pes_id, value: p.number||'' })}</td><td><button class="xs secondary" data-of-remove="${p.pes_id}">Quitar</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small muted">Todavía no seleccionaste jugadores.</p>');
     $('#of-pick-import').disabled=!selected.length;
-    document.querySelectorAll('[data-of-value]').forEach(input=>input.oninput=()=>{picker.selected.get(+input.dataset.ofValue).value=input.value===''?null:+input.value;});
-    document.querySelectorAll('[data-of-number]').forEach(input=>input.oninput=()=>{picker.selected.get(+input.dataset.ofNumber).number=input.value===''?null:+input.value;});
+    const selectedNumber = input => input.value === '' ? null : Number(U.numberValue(input) || NaN);
+    document.querySelectorAll('[data-of-value]').forEach(input=>input.oninput=()=>{picker.selected.get(+input.dataset.ofValue).value=selectedNumber(input);});
+    document.querySelectorAll('[data-of-number]').forEach(input=>input.oninput=()=>{picker.selected.get(+input.dataset.ofNumber).number=selectedNumber(input);});
     document.querySelectorAll('[data-of-remove]').forEach(button=>button.onclick=()=>{picker.selected.delete(+button.dataset.ofRemove);const checkbox=document.querySelector(`[data-of-pick="${button.dataset.ofRemove}"]`);if(checkbox)checkbox.checked=false;selectedRows();});
   }
   async function importPicked(e){
     const button=e.currentTarget;button.disabled=true;
     try {
-      adminGuard();const players=[...picker.selected.values()].map(({pes_id,value,number})=>({pes_id,value,number}));
+      adminGuard();
+      for(const field of document.querySelectorAll('#of-pick-selected [data-number-input]')){
+        U.validateNumberInput(field);
+        if(!field.reportValidity())return;
+      }
+      const players=[...picker.selected.values()].map(({pes_id,value,number})=>({pes_id,value,number}));
       if(players.some(p=>!Number.isFinite(p.value)||p.value<0||p.value>1e12||p.number!==null&&(!Number.isInteger(p.number)||p.number<1||p.number>99)))throw new Error('Revisá los valores y dorsales de los seleccionados.');
       const n=await rpc('of_import_squad',{p_season:S.sid,p_club:picker.cid,p_players:players,p_version:picker.version});
       closeModal();picker=null;toast(`${n} jugadores incorporados al plantel`,'ok');await U.refresh();
-    }catch(x){err(x);if(document.contains(button))button.disabled=false;}
+    }catch(x){err(x);}finally{if(document.contains(button))button.disabled=false;}
   }
 })();

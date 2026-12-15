@@ -64,7 +64,7 @@
         afterHeader:'<div class="grid c2 of-layout"><div id="auction-summary"></div><div class="card" id="auction-bidding"></div></div>',
       });
       const managed=v.feed.teams.filter(t=>S.user&&t.manager_id===S.user.id);
-      $('#auction-bidding').innerHTML=managed.length?`<h3>Presentar una puja</h3><form id="auction-bid-form"><div class="field"><label for="auction-bid-club">Tu equipo</label><select id="auction-bid-club">${managed.map(t=>U.opt(t.club_id,U.club(t.club_id)?.name||t.name||'Equipo',S.myClub)).join('')}</select></div><p id="auction-available" class="small muted"></p><div class="field"><label for="auction-bid-amount">Importe de la oferta</label><input id="auction-bid-amount" type="number" step="1" max="1000000000000" required></div><p id="auction-minimum" class="small"></p><p class="small muted">La puja es vinculante. Si vas ganando, se reserva el dinero y un cupo. Al adjudicar se cobra de inmediato.</p><button id="auction-bid-submit">Confirmar puja</button><p id="auction-bid-state" class="small muted mt" role="status"></p></form>`:'<h3>Participar</h3><p class="muted">'+(!S.user?'<a href="#/login">Ingresá</a> con la cuenta del DT para pujar.':'Solo el DT asignado a un equipo en esta temporada puede pujar.')+'</p>';
+      $('#auction-bidding').innerHTML=managed.length?`<h3>Presentar una puja</h3><form id="auction-bid-form"><div class="field"><label for="auction-bid-club">Tu equipo</label><select id="auction-bid-club">${managed.map(t=>U.opt(t.club_id,U.club(t.club_id)?.name||t.name||'Equipo',S.myClub)).join('')}</select></div><p id="auction-available" class="small muted"></p><div class="field"><label for="auction-bid-amount">Importe de la oferta</label>${U.numberInput({ id: 'auction-bid-amount', step: '1', max: '1000000000000', required: true })}</div><p id="auction-minimum" class="small"></p><p class="small muted">La puja es vinculante. Si vas ganando, se reserva el dinero y un cupo. Al adjudicar se cobra de inmediato.</p><button id="auction-bid-submit">Confirmar puja</button><p id="auction-bid-state" class="small muted mt" role="status"></p></form>`:'<h3>Participar</h3><p class="muted">'+(!S.user?'<a href="#/login">Ingresá</a> con la cuenta del DT para pujar.':'Solo el DT asignado a un equipo en esta temporada puede pujar.')+'</p>';
       if($('#auction-bid-form')){
         $('#auction-bid-club').onchange=()=>updateBid(v);
         $('#auction-bid-form').onsubmit=e=>submitBid(e,v);
@@ -101,7 +101,12 @@
     const button=$('#auction-bid-submit');if(!button||!alive(v))return;
     const a=v.feed.auctions[0],team=v.feed.teams.find(t=>t.club_id===$('#auction-bid-club').value);if(!a||!team)return;
     const minimum=a.top_club_id?Number(a.top_amount)+Number(a.min_increment):Number(a.initial_amount);
-    $('#auction-bid-amount').min=String(minimum);$('#auction-bid-amount').placeholder=String(minimum);
+    const amount = $('#auction-bid-amount');
+    if (amount.min !== String(minimum)) {
+      amount.min = String(minimum);
+      amount.placeholder = minimum.toLocaleString('es-AR', { useGrouping: 'always' });
+      U.validateNumberInput(amount);
+    }
     $('#auction-minimum').textContent='Oferta mínima actual: '+fmt(minimum);
     $('#auction-available').textContent='Saldo libre: '+fmt(Number(team.budget)-Number(team.reserved))+(a.top_club_id===team.club_id?' · Tu reserva en esta subasta: '+fmt(a.top_amount):'')+' · Cupos comprometidos: '+team.count+'/'+team.limit;
     button.disabled=busy||phase(a)!=='live'||!v.feed.automatic_close_ready;
@@ -110,9 +115,9 @@
   async function submitBid(event,v){
     event.preventDefault();if(busy||!alive(v))return;busy=true;updateBid(v);
     try{
-      const result=await rpc('auction_bid',{p_auction:v.id,p_club:$('#auction-bid-club').value,p_amount:Number($('#auction-bid-amount').value)});
+      const result=await rpc('auction_bid',{p_auction:v.id,p_club:$('#auction-bid-club').value,p_amount:Number(U.numberValue($('#auction-bid-amount')))});
       if(!alive(v))return;
-      $('#auction-bid-amount').value='';toast(result.extended?'Puja registrada · prórroga de 5 minutos':'Puja registrada','ok');await refresh(v);
+      $('#auction-bid-amount').value='';U.validateNumberInput($('#auction-bid-amount'));toast(result.extended?'Puja registrada · prórroga de 5 minutos':'Puja registrada','ok');await refresh(v);
     }catch(e){err(e);if(alive(v))await refresh(v);}finally{busy=false;if(alive(v))updateBid(v);}
   }
   async function openPicker(){
@@ -139,11 +144,11 @@
   function conditions(p,a=null){
     if(!isAdmin())return;
     const serverNow=now();
-    modal(`<h2>${a?'Editar condiciones':'Nueva subasta'}</h2><p><b>${U.playerLabel(p)}</b> · ID: ${p.pes_id||a?.pes_id}</p><form id="auction-save-form"><div class="fields"><div><label>Precio inicial</label><input name="initial" type="number" min="1" max="1000000000000" step="1" required value="${a?a.initial_amount:''}"></div><div><label>Incremento mínimo</label><input name="increment" type="number" min="1" max="1000000000000" step="1" required value="${a?a.min_increment:''}"></div></div><div class="fields"><div><label>Inicio · hora de Argentina</label><input name="starts" type="datetime-local" required value="${localInput(a?a.starts_at:serverNow+60000)}"></div><div><label>Cierre · hora de Argentina</label><input name="ends" type="datetime-local" required value="${localInput(a?a.ends_at:serverNow+3600000)}"></div></div><p class="small muted">El cierre se prorroga hasta 5 minutos después de cada puja válida en los últimos 5 minutos. Las condiciones no se pueden editar después de la primera oferta.</p><div class="row"><button>${a?'Guardar condiciones':'Publicar subasta'}</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`);
+    modal(`<h2>${a?'Editar condiciones':'Nueva subasta'}</h2><p><b>${U.playerLabel(p)}</b> · ID: ${p.pes_id||a?.pes_id}</p><form id="auction-save-form"><div class="fields"><div><label>Precio inicial</label>${U.numberInput({ name: 'initial', min: '1', max: '1000000000000', step: '1', required: true, value: a?a.initial_amount:'' })}</div><div><label>Incremento mínimo</label>${U.numberInput({ name: 'increment', min: '1', max: '1000000000000', step: '1', required: true, value: a?a.min_increment:'' })}</div></div><div class="fields"><div><label>Inicio · hora de Argentina</label><input name="starts" type="datetime-local" required value="${localInput(a?a.starts_at:serverNow+60000)}"></div><div><label>Cierre · hora de Argentina</label><input name="ends" type="datetime-local" required value="${localInput(a?a.ends_at:serverNow+3600000)}"></div></div><p class="small muted">El cierre se prorroga hasta 5 minutos después de cada puja válida en los últimos 5 minutos. Las condiciones no se pueden editar después de la primera oferta.</p><div class="row"><button>${a?'Guardar condiciones':'Publicar subasta'}</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`);
     $('#auction-save-form').onsubmit=async e=>{
       e.preventDefault();const button=e.submitter;button.disabled=true;
       try{
-        const data=new FormData(e.target),id=await rpc('auction_save',{p_season:S.sid,p_pes_id:p.pes_id||a.pes_id,p_initial:Number(data.get('initial')),p_increment:Number(data.get('increment')),p_starts:iso(data.get('starts')),p_ends:iso(data.get('ends')),p_id:a?.id||null});
+        const data=U.numericFormData(e.target),id=await rpc('auction_save',{p_season:S.sid,p_pes_id:p.pes_id||a.pes_id,p_initial:Number(data.get('initial')),p_increment:Number(data.get('increment')),p_starts:iso(data.get('starts')),p_ends:iso(data.get('ends')),p_id:a?.id||null});
         closeModal();toast(a?'Condiciones guardadas':'Subasta publicada','ok');if(location.hash===route(id))await refresh(view);else location.hash=route(id);
       }catch(x){err(x);if(document.contains(button))button.disabled=false;}
     };

@@ -66,7 +66,7 @@ window.U = (() => {
   const isSim = () => !!(S.profile?.is_simulator || S.profile?.is_admin);
   async function rpc(name, args) { const { data, error } = await sb.rpc(name, args); if (error) throw error; return data; }
   async function confirmDo(msg, fn) { if (!confirm(msg)) return; try { await fn(); } catch (e) { err(e); } }
-  const formData = (form) => Object.fromEntries(new FormData(form));
+  const formData = (form) => Object.fromEntries(U.numericFormData(form));
   const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(sel) === String(v) ? 'selected' : ''}>${esc(POS[v] ? v : label)}</option>`;
 
   // ---------------- lookups ----------------
