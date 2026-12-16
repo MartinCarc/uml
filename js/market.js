@@ -46,10 +46,11 @@
       body = hist.length ? hist.map((o) => `<div class="list-item"><div>${offerSummary(o)}</div><span class="muted small">${date(o.executed_at)}</span></div>`).join('') : '<div class="empty">Todavía no hubo pases.</div>';
     }
     const group = (label, items) => `<div><div class="kicker">${label}</div><div class="tabs">${items.map(([key, text]) => `<button type="button" class="${key === tab ? 'active' : ''}" aria-pressed="${key === tab}" onclick="A.mTab('${key}',this)">${text}</button>`).join('')}</div></div>`;
-    $('#app').innerHTML = head + `<nav class="market-sections" aria-label="Secciones del mercado">${group('Buscar jugadores', catalogTabs)}${group('Seguimiento', trackingTabs)}</nav>
+    $('#app').innerHTML = head + `<div id="market-bank-notice"></div><nav class="market-sections" aria-label="Secciones del mercado">${group('Buscar jugadores', catalogTabs)}${group('Seguimiento', trackingTabs)}</nav>
       <section class="card"><div class="row between mb"><h2 class="market-heading">${[...catalogTabs,...trackingTabs].find(([key]) => key === tab)[1]}</h2>${catalog ? '<span id="market-count" class="muted small" role="status"></span>' : ''}</div>
       ${catalog ? body + marketFilterFields(catalog.price) : `<div class="table-wrap">${body}</div>`}</section>`;
     if (catalog) bindMarketFilters(catalog, tab);
+    U.mountBankMarketNotice($('#market-bank-notice'));
   });
   function marketFilterFields(price) {
     return `<div class="market-filters">
@@ -220,8 +221,9 @@
       const rows = (tx || []).map(x => { const row = { ...x, bal }; bal -= Number(x.amount); return row; });
       write(`<section class="card"><div class="table-wrap">${rows.length ? `<table><thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Monto</th><th class="num">Saldo</th></tr></thead><tbody>${rows.map(x => `<tr><td class="muted small">${date(x.created_at)}</td><td>${esc(x.description)}</td><td class="num money ${x.amount < 0 ? 'neg' : ''}">${x.amount >= 0 ? '+' : '−'}${fmtM(Math.abs(x.amount))}</td><td class="num muted">${fmtM(x.bal)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Sin movimientos.</div>'}</div></section>`);
     } else {
-      write(`<div class="team-overview"><section class="card tint"><h2>Formación</h2><p>Revisá titulares, banco y táctica antes de simular.</p><a class="btn" href="${teamLink('formacion')}">Abrir formación</a></section>
+      write(`<div id="team-bank-summary"></div><div class="team-overview"><section class="card tint"><h2>Formación</h2><p>Revisá titulares, banco y táctica antes de simular.</p><a class="btn" href="${teamLink('formacion')}">Abrir formación</a></section>
         <section class="card"><h2>Datos del club</h2><dl class="team-facts"><div><dt>Estadio</dt><dd><a href="${teamLink('estadio')}">${esc(c.stadium_name || 'Estadio sin nombre')}</a></dd></div><div><dt>Sponsor</dt><dd><a href="${teamLink('sponsor')}">Ver contrato de la temporada</a></dd></div><div><dt>Ofertas por responder</dt><dd>${toAnswer}${toAnswer ? ' · <button class="xs secondary" onclick="A.myNegotiations()">Ver negociaciones</button>' : ''}</dd></div></dl></section></div>`);
+      U.mountBankSummary(host.querySelector('#team-bank-summary'));
     }
   });
 

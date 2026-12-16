@@ -125,6 +125,7 @@
           <div><label>Precio de entrada</label>${U.numberInput({ name: 'ticket_price', value: d.ticket_price })}</div><div><label>Multa de fair play</label>${U.numberInput({ name: 'fairplay_fine', value: d.fairplay_fine })}</div>
           <div><label>Costo del gimnasio</label>${U.numberInput({ name: 'gym_cost', value: d.gym_cost })}</div><div><label>Tope de plantel</label>${U.numberInput({ name: 'squad_limit', value: d.squad_limit })}</div></div>
         <div class="help">Ocupación por posición (100/85/70/55/40 %), multiplicadores por tipo de partido, sanciones (roja 2, doble amarilla 1, 3 amarillas = 1) y lesiones (leve 2, grave 4) ya vienen configurados y se pueden ajustar después desde Admin → Temporada.</div></div>
+      <div class="card"><h3>6 · Premios de temporada</h3>${U.prizeFields(d.prizes)}</div>
       <div class="row"><button type="submit" class="navy">Crear temporada</button><a class="btn secondary" href="#/">Cancelar</a></div></form>`;
     A.wizardUpdate($('#app form'));
   });
@@ -140,7 +141,7 @@
     }
     if (two && t2.length < 2) return toast('Elegí al menos 2 equipos para la segunda división', 'error');
     if (t1.some((id) => t2.includes(id))) return toast('Un club no puede estar en las dos divisiones', 'error');
-    const config = { budget_tier1: +f.get('budget_tier1'), budget_tier2: +f.get('budget_tier2'), tv_tier1: +f.get('tv_tier1'), tv_tier2: +f.get('tv_tier2'), ticket_price: +f.get('ticket_price'), fairplay_fine: +f.get('fairplay_fine'), gym_cost: +f.get('gym_cost'), squad_limit: +f.get('squad_limit') };
+    const config = { budget_tier1: +f.get('budget_tier1'), budget_tier2: +f.get('budget_tier2'), tv_tier1: +f.get('tv_tier1'), tv_tier2: +f.get('tv_tier2'), ticket_price: +f.get('ticket_price'), fairplay_fine: +f.get('fairplay_fine'), gym_cost: +f.get('gym_cost'), squad_limit: +f.get('squad_limit'), prizes: U.readSeasonPrizes(f) };
     try {
       const season = await q(sb().from('seasons').insert({ name: f.get('name'), mode: f.get('mode'), config, created_by: S.user.id, market_label: 'Mercado de inicio de temporada' }).select().single());
       const base = { season_id: season.id, status: 'draft', points_win: +f.get('points_win') || 3, points_draw: +f.get('points_draw') || 1, promote_direct: 0, relegate_direct: 0, promotion_slots: 0 };
@@ -183,6 +184,7 @@
           <div class="hr"></div><p class="small muted">Cerrar la temporada: liquida bonus y devoluciones de sponsors, cobra la multa de fair play, devuelve las cesiones, suma un año a todos los jugadores y retira a los que llegan a ${c.retire_age}. No se puede deshacer.</p><button class="danger" onclick="A.closeSeason()">Cerrar temporada</button>` : ''}
         ${s.status === 'closed' ? `<p>Temporada cerrada el ${date(s.closed_at)}.</p><a class="btn" href="#/nueva-temporada">Crear la temporada siguiente</a>` : ''}
         ${retiringSoon()}
+        <div class="mt"><a class="btn secondary" href="#/s/${S.sid}/banco">Préstamos y liquidaciones · UML Bank</a></div>
         ${s.status !== 'closed' ? '<div class="hr"></div><p class="small muted">Eliminar esta temporada borra sus competencias, resultados y movimientos. No se puede deshacer.</p><button class="danger" onclick="A.deleteSeasonModal()">Eliminar temporada</button>' : ''}
       </div>
       <div class="card"><h3>Configuración</h3><form onsubmit="A.saveSeasonConfig(event)">
@@ -191,12 +193,14 @@
         <div class="kicker mb">Ocupación del estadio</div><div class="fields">${occ('top4', '1° a 4°')}${occ('top8', '5° a 8°')}${occ('upper_half', 'Mitad superior')}${occ('lower_half', 'Mitad inferior')}${occ('relegation', 'Zona de descenso')}${num('relegation_zone', 'Equipos en zona descenso')}</div>
         <div class="kicker mb">Multiplicadores</div><div class="fields">${mul('league', 'Liga')}${mul('derby', 'Clásico')}${mul('cup_early', 'Copa inicial')}${mul('cup_qf', 'Cuartos')}${mul('cup_sf', 'Semifinal')}${mul('promotion', 'Promoción')}${mul('final', 'Final')}</div>
         <div class="kicker mb">Sanciones (partidos)</div><div class="fields">${num('sanction_red', 'Roja directa')}${num('sanction_second_yellow', 'Doble amarilla')}${num('sanction_yellows_per_ban', 'Amarillas por suspensión')}${num('sanction_yellow_ban', 'Partidos por acumulación')}${num('injury_minor', 'Lesión leve')}${num('injury_major', 'Lesión grave')}${num('yellow_points', 'Puntos fair play amarilla')}${num('red_points', 'Puntos fair play roja')}</div>
+        ${U.prizeFields(c.prizes)}
         <button type="submit">Guardar configuración</button></form></div></div>`;
   }
   function retiringSoon() { const age = cfg().retire_age - 1; const list = S.players.filter((p) => p.club_id && p.age >= age); return list.length ? `<div class="alert warn mt"><b>Se retiran al cerrar la temporada:</b> ${list.map((p) => `${U.playerLabel(p)} (${esc(club(p.club_id)?.name)})`).join(', ')}</div>` : ''; }
   A.saveSeasonConfig = async (e) => {
     e.preventDefault(); const f = U.formData(e.target); const c = cfg(); const nc = { ...c, occupancy: { ...c.occupancy }, multipliers: { ...c.multipliers } };
-    Object.entries(f).forEach(([k, v]) => { if (k === 'name') return; if (k.startsWith('occ_')) nc.occupancy[k.slice(4)] = +v; else if (k.startsWith('mul_')) nc.multipliers[k.slice(4)] = +v; else nc[k] = +v; });
+    Object.entries(f).forEach(([k, v]) => { if (k === 'name' || k.startsWith('prize_')) return; if (k.startsWith('occ_')) nc.occupancy[k.slice(4)] = +v; else if (k.startsWith('mul_')) nc.multipliers[k.slice(4)] = +v; else nc[k] = +v; });
+    nc.prizes = U.readSeasonPrizes(U.numericFormData(e.target));
     try { await q(sb().from('seasons').update({ name: f.name, config: nc }).eq('id', S.sid)); toast('Configuración guardada', 'ok'); refresh(); } catch (x) { err(x); }
   };
   A.startSeason = () => U.confirmDo(`¿Iniciar la temporada para ${S.seasonTeams.length} equipos? Se conserva el saldo anterior y se acreditan la TV y los sponsors elegidos. El presupuesto inicial solo se entrega en la primera temporada de la etapa.`, async () => { await rpc('start_season', { p_season: S.sid }); toast('Temporada iniciada', 'ok'); refresh(); });
@@ -321,7 +325,6 @@
           const cupOf18 = c.format.group_size === 3;
           actions = `<span class="muted small">${teams.length} equipos</span> <button onclick="A.cupGroups('${c.id}')" ${teams.length !== (cupOf18 ? 18 : 16) ? 'disabled' : ''}>${cupOf18 ? 'Sortear 6 grupos (18 equipos)' : 'Sortear 4 grupos (16 equipos)'}</button>`;
         } else actions = `${ms.length ? `<span class="muted small">Ronda ${Math.max(...ms.map((m) => m.round))} · ${pending} pendientes</span>` : `<span class="muted small">${teams.length} equipos</span>`} <button onclick="A.cupRound('${c.id}')" ${pending > 0 ? 'disabled' : ''}>${ms.length ? (ms.every(m => m.stage === 'group') ? 'Generar cuartos de final' : 'Generar siguiente ronda') : 'Sortear primera ronda'}</button>${ms.length ? ` <button class="danger sm" onclick="A.resetComp('${c.id}')">Borrar llaves</button>` : ''}`;
-        if (c.format?.groups && c.status !== 'finished' && !ms.some((m)=>m.stage!=='group')) actions += `<form class="row mt" onsubmit="A.neutralCapacity(event,'${c.id}')"><label>Capacidad del estadio neutral ${U.numberInput({ name: 'capacity', min: '1', max: '1000000', required: true, value: c.format.neutral_capacity||'' })}</label><button type="submit" class="sm secondary">Guardar capacidad</button></form>`;
       } else if (c.kind === 'supercup') {
         if (c.status === 'finished') actions = `<span class="badge navy">Campeón: ${esc(club(c.champion_club_id)?.name || '?')}</span>`;
         else if (ms.length) actions = `<span class="muted small">${pending ? 'Partido pendiente' : 'Jugado'}</span> ${pending === 0 ? `<button onclick="A.cupRound('${c.id}')">Definir campeón</button>` : ''}`;
@@ -329,7 +332,8 @@
       } else if (c.kind === 'promotion') actions = `<span class="muted small">${ms.length - pending}/${ms.length} jugados</span>${pending === 0 && ms.length ? ` <button onclick="A.finishPromotion('${c.id}')">Resolver promoción</button>` : ''}`;
       if (c.format?.cancelled) actions='<span class="badge">Competencia anulada</span>';
       else if (c.status!=='finished') actions+=` <button class="xs secondary" onclick="A.cancelCompetition('${c.id}')">Anular competencia</button>`;
-      return `<div class="card"><div class="row between"><div><h3 style="margin:0">${esc(c.name)} ${statusBadge(c.status)}</h3><div class="muted small">${c.kind === 'league' ? (c.format?.rounds === 'single' ? 'Una rueda' : 'Ida y vuelta') + (c.relegate_direct ? ` · descienden ${c.relegate_direct}` : '') + (c.promote_direct ? ` · ascienden ${c.promote_direct}` : '') + (c.promotion_slots ? ` · promoción ${c.promotion_slots}` : '') : c.kind === 'cup' ? `${c.format?.legs === 2 ? 'Ida y vuelta' : 'Partido único'} · penales` : ''}</div></div><div class="row">${actions}</div></div>${U.competitionIdentityForm(c)}</div>`;
+      return `<div class="card"><div class="row between"><div><h3 style="margin:0">${esc(c.name)} ${statusBadge(c.status)}</h3><div class="muted small">${c.kind === 'league' ? (c.format?.rounds === 'single' ? 'Una rueda' : 'Ida y vuelta') + (c.relegate_direct ? ` · descienden ${c.relegate_direct}` : '') + (c.promote_direct ? ` · ascienden ${c.promote_direct}` : '') + (c.promotion_slots ? ` · promoción ${c.promotion_slots}` : '') : c.kind === 'cup' ? `${c.format?.legs === 2 ? 'Ida y vuelta' : 'Partido único'} · penales` : ''}</div></div><div class="row">${actions}</div></div>
+        ${U.neutralVenueForms(c,ms)}${U.competitionIdentityForm(c)}</div>`;
     }).join('') + `<div class="card"><h3>Clásicos</h3><p class="muted small">Marcá rivalidades: esos partidos llevan insignia y pagan entradas con multiplicador de clásico.</p>${derbiesPanel()}</div>`;
   }
   function derbiesPanel() {
@@ -340,16 +344,14 @@
   A.setDerby = async (e) => { e.preventDefault(); const f = U.formData(e.target); if (f.a === f.b) return; try { await q(sb().from('matches').update({ is_derby: true }).in('competition_id', S.competitions.map((c) => c.id)).or(`and(home_club_id.eq.${f.a},away_club_id.eq.${f.b}),and(home_club_id.eq.${f.b},away_club_id.eq.${f.a})`)); toast('Clásico marcado (en los partidos ya generados)', 'ok'); refresh(); } catch (x) { err(x); } };
   A.unsetDerby = async (a, b) => { try { await q(sb().from('matches').update({ is_derby: false }).in('competition_id', S.competitions.map((c) => c.id)).or(`and(home_club_id.eq.${a},away_club_id.eq.${b}),and(home_club_id.eq.${b},away_club_id.eq.${a})`)); refresh(); } catch (x) { err(x); } };
   A.genLeague = (cid) => U.confirmDo('¿Generar el fixture? Se sortea el calendario.', async () => { const n = await rpc('generate_league_fixture', { p_competition: cid }); toast(`Fixture generado: ${n} fechas`, 'ok'); refresh(); });
-  A.cupRound = (cid) => U.confirmDo('¿Generar la siguiente ronda?', async () => { const n = await rpc('generate_cup_round', { p_competition: cid }); toast(n ? `${n} llave(s) generadas` : 'Competencia finalizada: campeón definido', 'ok'); refresh(); });
+  A.cupRound = (cid) => U.confirmDo('¿Generar la siguiente ronda?', async () => { try { const n = await rpc('generate_cup_round', { p_competition: cid }); toast(n ? `${n} llave(s) generadas` : 'Competencia finalizada: campeón definido', 'ok'); await refresh(); } catch (error) { err(error); } });
   A.resetComp = (cid) => { if (prompt('Se borran TODOS los partidos y resultados de esta competencia. Escribí BORRAR:') !== 'BORRAR') return; (async () => { try { await q(sb().from('matches').delete().eq('competition_id', cid)); await q(sb().from('competitions').update({ status: 'draft', champion_club_id: null, runnerup_club_id: null }).eq('id', cid)); await q(sb().from('competition_teams').update({ seed: null, group_name: null }).eq('competition_id', cid)); refresh(); } catch (x) { err(x); } })(); };
   A.finishLeague = (cid) => U.confirmDo('¿Finalizar la liga? Se define campeón y subcampeón por la tabla.', async () => { const rows = standings(cid); await q(sb().from('competitions').update({ status: 'finished', champion_club_id: rows[0]?.club_id, runnerup_club_id: rows[1]?.club_id }).eq('id', cid)); toast(`Campeón: ${club(rows[0]?.club_id)?.name}`, 'ok'); refresh(); });
   A.setupSupercup = (cid) => U.confirmDo('¿Armar la Supercopa con el campeón de liga y el campeón de copa?', async () => {
-    const L = S.competitions.find((c) => c.kind === 'league' && c.tier === 1), C = S.competitions.find((c) => c.kind === 'cup');
-    if (L?.status !== 'finished' || C?.status !== 'finished') throw new Error('La liga y la copa tienen que estar finalizadas.');
-    let a = L.champion_club_id, b = C.champion_club_id; if (a === b) b = L.runnerup_club_id;
-    await q(sb().from('competition_teams').delete().eq('competition_id', cid));
-    await q(sb().from('competition_teams').insert([{ competition_id: cid, club_id: a, seed: 1 }, { competition_id: cid, club_id: b, seed: 2 }]));
-    await rpc('generate_cup_round', { p_competition: cid }); toast('Supercopa armada', 'ok'); refresh();
+    try {
+      await rpc('setup_neutral_supercup',{p_competition:cid});
+      toast('Supercopa armada','ok');await refresh();
+    } catch (error) {err(error);}
   });
   A.createPromotion = () => U.confirmDo('¿Crear la promoción (ida y vuelta, ida en cancha del equipo de Championship)?', async () => {
     const L1 = S.competitions.find((c) => c.kind === 'league' && c.tier === 1), L2 = S.competitions.find((c) => c.kind === 'league' && c.tier === 2);

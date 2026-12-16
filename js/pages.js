@@ -96,7 +96,7 @@
     const pens = played && m.home_pens != null ? `<div class="sub">(${m.home_pens}-${m.away_pens} pen.)</div>` : '';
     return `<a class="match" href="#/s/${S.sid}/partido/${m.id}">
       <div class="home"><div><div>${esc(h?.name || '?')}</div>${played && opts.scorers !== false ? `<div class="sub">${scorers(h?.id)}</div>` : ''}</div>${crest(h)}</div>
-      <div>${played ? `<div class="score">${m.home_goals} - ${m.away_goals}</div>${pens}` : '<div class="vs">vs</div>'}${opts.sub ? `<div class="sub center">${opts.sub(m)}</div>` : ''}${m.is_derby ? '<div class="center"><span class="badge amber">Clásico</span></div>' : ''}</div>
+      <div>${played ? `<div class="score">${m.home_goals} - ${m.away_goals}</div>${pens}` : '<div class="vs">vs</div>'}${opts.sub ? `<div class="sub center">${opts.sub(m)}</div>` : ''}${m.neutral_stadium ? `<div class="sub center">${esc(m.neutral_stadium)}</div>` : ''}${m.is_derby ? '<div class="center"><span class="badge amber">Clásico</span></div>' : ''}</div>
       <div class="away">${crest(a)}<div><div>${esc(a?.name || '?')}</div>${played && opts.scorers !== false ? `<div class="sub">${scorers(a?.id)}</div>` : ''}</div></div></a>`;
   }
   U.matchRow = matchRow;
@@ -208,6 +208,7 @@
     $('#app').innerHTML = `
       <div class="card navy">
         ${U.competitionMark(c,'competition-match-logo')}<div class="center kicker" style="color:#8FB0EE">${esc(c?.name)} · ${m.stage === 'league' ? 'Fecha ' + m.round : (STAGE[m.stage] || '') + (m.leg === 2 ? ' · vuelta' : '')} · ${played ? 'Finalizado' : 'Pendiente'}${m.is_derby ? ' · Clásico' : ''}${m.neutral ? ' · Estadio neutral · tiempo extra y penales' : ''}</div>
+        ${m.neutral_stadium ? `<p class="center muted small mt"><b>${esc(m.neutral_stadium)}</b> · ${Number(m.neutral_capacity).toLocaleString('es-AR')} espectadores</p>` : ''}
         <div class="scorebox mt">
           <div style="display:flex;align-items:center;justify-content:flex-end;gap:14px;text-align:right"><div><div class="name">${esc(h?.name)}</div><div class="muted small">DT ${esc(managerName(h?.id))}</div></div>${crest(h, 'xl')}</div>
           <div><div class="big">${played ? `${m.home_goals} – ${m.away_goals}` : 'vs'}</div>${played && m.home_pens != null ? `<div class="center muted small">Penales ${m.home_pens} – ${m.away_pens}</div>` : ''}</div>
@@ -502,16 +503,6 @@
     const pend = mine.filter((m) => m.status === 'pending'), done = mine.filter((m) => m.status === 'played');
     const sub = (m) => `${esc(comp(m.competition_id)?.name)} · ${m.stage === 'league' ? 'Fecha ' + m.round : STAGE[m.stage]}`;
     $('#app').innerHTML = pageHead('Mis partidos', 'Partidos que te asignaron para simular') + `<div class="card"><h3>Pendientes (${pend.length})</h3>${pend.length ? pend.map((m) => U.matchRow(m, { sub })).join('') : '<div class="empty">No tenés partidos pendientes.</div>'}</div><div class="card"><h3>Cargados (${done.length})</h3>${done.map((m) => U.matchRow(m, { sub })).join('') || '<div class="empty">Todavía no cargaste ninguno.</div>'}</div>`;
-  });
-
-  // ---------------- UML BANK ----------------
-  register('banco', async () => {
-    await loadSettings();
-    const bank = S.settings.bank || {};
-    const { data: tx } = await sb().from('transactions').select('*').is('club_id', null).order('created_at', { ascending: false }).limit(100);
-    $('#app').innerHTML = `<div class="card navy"><div class="row" style="gap:18px"><div><div class="kicker" style="color:#8FB0EE">Banco de la liga</div><h1 style="margin:0">${esc(bank.name || 'UML Bank')}</h1></div><div class="stat" style="margin-left:auto"><div class="v">${fmt(bank.balance)}</div><div class="l">Saldo</div></div></div></div>
-      ${!bank.enabled ? `<div class="alert warn"><b>${esc(bank.notice || 'Banco no disponible por el momento')}</b> — los préstamos se habilitan cuando el staff lo defina. El libro registra ingresos por subastas, gimnasios y multas, y los premios de dinero de sorteos.</div>` : ''}
-      <div class="card"><h3>Movimientos</h3>${tx?.length ? `<div class="table-wrap"><table><tbody>${tx.map((x) => `<tr><td class="muted tiny">${date(x.created_at)}</td><td>${esc(x.description)}</td><td class="num money ${x.amount < 0 ? 'neg' : ''}">${x.amount >= 0 ? '+' : '−'}${fmtM(Math.abs(x.amount))}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sin movimientos.</div>'}</div>`;
   });
 
   // ---------------- acciones de autenticación / perfil ----------------

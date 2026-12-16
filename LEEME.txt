@@ -1,11 +1,30 @@
-UML · Separador de miles en toda la app
+UML · Estadios neutrales, premios y préstamos
 
-1. Descomprimí el ZIP.
-2. Reemplazá index.html en la raíz del repositorio.
-3. Copiá todos los archivos de la carpeta js del ZIP a la carpeta js del
-   repositorio. Subí todos los cambios juntos para que Vercel los publique.
-4. Cuando Vercel termine, probá escribir 1234567 en un campo de monto.
-   La app lo muestra como 1.234.567. Los campos que admiten decimales
-   usan coma, como 1.234,50.
+Instalación
+1. En Supabase → SQL Editor, ejecutá la migración
+   supabase/migrations/20261216_venues_prizes_loans.sql.
+   Requiere las migraciones vigentes, incluida 20261215_uml_cup_18.sql.
+   La consulta registra una sola vez el aporte que lleva UML Bank a
+   3.200.000.000 si el saldo actual es menor.
+2. Reemplazá index.html en la raíz de GitHub y copiá los cinco archivos
+   de la carpeta js del ZIP a la carpeta js del repositorio.
+   Publicá todos los archivos juntos para que Vercel despliegue el cambio.
 
-La actualización no requiere cambios en Supabase.
+Uso
+- Admin → Competencias → Estadios neutrales por fase. Guardá nombre y
+  capacidad antes de generar cada fase de la UML Cup o la UML Supercup.
+- Nueva temporada o Admin → Temporada → Configuración. Revisá los
+  premios antes de cerrar cada competencia. UML Bank muestra y permite
+  reintentar liquidaciones pendientes. El staff registra el Balón de Oro
+  y el club beneficiario desde esa misma pantalla.
+- Mercado → UML Bank. El DT pide un monto entero hasta su cupo acumulado
+  de 85.000.000. Los admins reciben un aviso y revisan la solicitud en el banco.
+- En la mitad de temporada, el admin usa Cobrar cuotas de mitad de temporada.
+  Ese botón cobra las cuotas del 40 % y cambia el plazo para solicitudes nuevas.
+  El 60 % restante se cobra al cerrar la temporada. Los préstamos aprobados
+  a mitad de temporada vencen íntegramente al cierre.
+- Con deuda vencida se bloquean nuevas compras, fichajes y pujas.
+  Las ventas siguen habilitadas y cubren la cuota vencida antes de entregar
+  el excedente al club. Los acuerdos en espera se revalidan al ejecutarse.
+  En UML Bank se puede reintentar el cobro con saldo disponible.
+- TV, sponsors y presupuestos iniciales siguen por fuera del banco.

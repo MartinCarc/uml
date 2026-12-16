@@ -76,8 +76,27 @@
       } catch (error) { err(error); }
     });
   };
-  A.neutralCapacity=async(e,cid)=>{
-    e.preventDefault();try{await rpc('set_cup_neutral_capacity',{p_competition:cid,p_capacity:Number(U.numericFormData(e.target).get('capacity'))});toast('Capacidad guardada','ok');await U.refresh();}catch(x){err(x);}
+  U.neutralVenueForms=(competition,matches)=>{
+    if (competition.status==='finished' || competition.format?.cancelled || S.season.status==='closed'
+        || !(competition.kind==='supercup' || (competition.kind==='cup' && competition.format?.groups))) return '';
+    const stages=competition.kind==='supercup' ? [['final','Final']] : [['qf','Cuartos'],['sf','Semifinales'],['final','Final']];
+    return `<details class="mt"><summary><b>Estadios neutrales por fase</b></summary>
+      ${stages.map(([key,label])=>{
+        const match=matches.find(m=>m.stage===key);
+        const venue=competition.format?.neutral_venues?.[key]||{};
+        if(match) return `<p class="small mt"><b>${label}</b> · ${match.neutral_stadium?esc(match.neutral_stadium)+' · '+Number(match.neutral_capacity).toLocaleString('es-AR')+' espectadores':'Fase generada'}</p>`;
+        return `<form class="fields mt" onsubmit="A.saveNeutralVenue(event,'${competition.id}','${key}')">
+          <label>${label} · Estadio<input name="stadium" maxlength="120" required value="${esc(venue.name||'')}"></label>
+          <label>Capacidad${U.numberInput({name:'capacity',min:1,max:1000000,required:true,value:venue.capacity??''})}</label>
+          <div><button class="secondary sm">Guardar sede</button></div></form>`;
+      }).join('')}</details>`;
+  };
+  A.saveNeutralVenue=async(e,cid,stage)=>{
+    e.preventDefault();const f=U.formData(e.target);
+    try {
+      await rpc('set_neutral_venue',{p_competition:cid,p_stage:stage,p_name:f.stadium,p_capacity:Number(f.capacity)});
+      toast('Estadio neutral guardado','ok');await U.refresh();
+    } catch(error){err(error);}
   };
   A.cancelCompetition=cid=>U.confirmDo('¿Anular esta competencia? Se conservan sus partidos. Sus objetivos de sponsor quedan sin evaluar, sin premio ni castigo por esa condición.',async()=>{await rpc('cancel_competition',{p_competition:cid});await U.refresh();});
 })();
