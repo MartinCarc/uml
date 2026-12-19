@@ -227,14 +227,20 @@
     }
   });
 
+  const gymBands = [
+    { min: 16, max: 20, limit: 3 },
+    { min: 21, max: 23, limit: 2 },
+    { min: 24, max: 26, limit: 1 },
+  ];
+
   async function renderGym(my, host, write, current) {
-    const eligible = squad(my).filter(p => !p.loan_from_club_id && p.age != null && p.age <= 24);
+    const eligible = squad(my).filter(p => !p.loan_from_club_id && p.age >= 16 && p.age <= 26);
     const result = eligible.length ? await sb().from('player_training').select('player_id,applied').eq('season_id', S.sid).in('player_id', eligible.map(p => p.id)) : { data: [] };
     if (!current()) return;
     if (result.error) return write('<div class="alert warn">No se pudieron consultar los entrenamientos. Volvé a intentarlo.</div>');
     const sessions = eligible.map(p => {
       const history = (result.data || []).filter(x => x.player_id === p.id);
-      const limit = p.age <= 20 ? 3 : 2;
+      const { limit } = gymBands.find(band => p.age >= band.min && p.age <= band.max);
       return { p, limit, used: history.length, remaining: Math.max(0,limit-history.length), pending: history.filter(x => !x.applied).length };
     });
     const vouchers = Number(myST().gym_vouchers || 0);
@@ -243,9 +249,9 @@
     const canTrain = !S.season.historical && ['active','draft'].includes(S.season.status);
     const summary = open ? 'La mejora se aplica al instante.' : 'Se paga ahora y la mejora se aplica al abrir el próximo mercado.';
     write(`<div class="gym-layout"><section class="card"><h2>Jugadores elegibles</h2>
-      ${sessions.length ? `<div class="table-wrap"><table class="gym-player-table"><thead><tr><th>Jugador</th><th class="num">Media</th><th class="num" title="Entrenamientos restantes">Restan</th><th aria-label="Acciones"></th></tr></thead><tbody>${sessions.map(({p,remaining})=>`<tr><td><b>${U.playerLabel(p)}</b> ${U.positionBadge(p.position)}<small class="muted gym-age">${p.age} años</small></td><td class="num">${U.rating(p.overall,true)}</td><td class="num">${remaining}</td><td class="right"><button class="sm secondary" type="button" data-gym-player="${p.id}" aria-label="Elegir a ${esc(p.name)}">Elegir</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No tenés jugadores elegibles de hasta 24 años.</div>'}</section>
+      ${sessions.length ? `<div class="table-wrap"><table class="gym-player-table"><thead><tr><th>Jugador</th><th class="num">Media</th><th class="num" title="Entrenamientos restantes">Restan</th><th aria-label="Acciones"></th></tr></thead><tbody>${sessions.map(({p,remaining})=>`<tr><td><b>${U.playerLabel(p)}</b> ${U.positionBadge(p.position)}<small class="muted gym-age">${p.age} años</small></td><td class="num">${U.rating(p.overall,true)}</td><td class="num">${remaining}</td><td class="right"><button class="sm secondary" type="button" data-gym-player="${p.id}" aria-label="Elegir a ${esc(p.name)}">Elegir</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No tenés jugadores elegibles de 16 a 26 años.</div>'}</section>
       <aside class="gym-side"><section class="card tint" id="gym-selected" aria-label="Jugador seleccionado"${sessions.length ? '' : ' hidden'}></section>
-      <section class="card"><h2>Cómo funciona</h2><dl class="team-facts"><div><dt>Mejora</dt><dd>+1 a cada habilidad, hasta 99. La media se recalcula con PES.</dd></div><div><dt>Aplicación</dt><dd>${summary}</dd></div><div><dt>Costo por sesión</dt><dd>${fmtM(cost)} al UML Bank</dd></div><div><dt>15–20 años</dt><dd>3 sesiones por temporada</dd></div><div><dt>21–24 años</dt><dd>2 sesiones por temporada</dd></div><div><dt>Vales habituales</dt><dd>${vouchers} disponibles</dd></div></dl>
+      <section class="card"><h2>Cómo funciona</h2><dl class="team-facts"><div><dt>Mejora</dt><dd>+1 por sesión, con tope 99. Portería sube en arqueros y queda en 50 en jugadores de campo. La media se recalcula con PES.</dd></div><div><dt>Aplicación</dt><dd>${summary}</dd></div><div><dt>Costo por sesión</dt><dd>${fmtM(cost)} al UML Bank</dd></div>${gymBands.map(({min,max,limit})=>`<div><dt>${min}–${max} años</dt><dd>${limit} ${limit === 1 ? 'sesión' : 'sesiones'} por temporada</dd></div>`).join('')}<div><dt>Vales habituales</dt><dd>${vouchers} disponibles</dd></div></dl>
       <p class="muted small">Los vales de sorteo se usan en <a href="${teamLink('premios')}">Mis premios</a>.</p></section></aside></div>`);
     if (!sessions.length) return;
     const buttons = [...host.querySelectorAll('[data-gym-player]')];
@@ -269,7 +275,7 @@
     const season = S.sid;
     const timing = open ? 'La mejora se aplica al instante.' : 'La mejora se aplica al abrir el próximo mercado.';
     modal(`<h2>Entrenar a ${esc(p.name)}</h2><p>${voucher ? 'Se usa 1 vale habitual ahora.' : `Costo: <b>${fmtM(cost)}</b> al UML Bank.`} ${timing}</p>
-      <p>Se suma +1 a cada habilidad, con tope 99, y se recalcula la media con PES.</p><p>Sesiones restantes después de confirmar: <b>${remaining-1}</b>.</p>
+      <p>Se suma +1 a cada habilidad, con tope 99. ${p.position === 'ARQ' ? 'Portería también sube.' : 'Portería queda en 50.'} La media se recalcula con PES.</p><p>Sesiones restantes después de confirmar: <b>${remaining-1}</b>.</p>
       <div class="row"><button type="button" id="gym-confirm">Confirmar entrenamiento</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div>`);
     const button = $('#gym-confirm');
     button.onclick = async () => {

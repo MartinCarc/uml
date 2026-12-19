@@ -1,0 +1,6 @@
+Actualización del gimnasio UML
+
+1. En Supabase → SQL Editor → New query, abrí y ejecutá el archivo SQL de la carpeta supabase/migrations. Es para una instalación que ya tiene gimnasio y sorteos.
+2. En la carpeta del proyecto, copiá index.html y los dos archivos de js en sus respectivas ubicaciones. Si ya publicaste otra actualización posterior, conservá las demás líneas de index.html y actualizá únicamente las referencias a market.js y community.js a ?v=gimnasio-edades-1.
+3. Publicá los archivos web con el flujo habitual a Vercel.
+4. En Mi equipo → Gimnasio → Cómo funciona, comprobá 16–20 (3 sesiones), 21–23 (2) y 24–26 (1).
