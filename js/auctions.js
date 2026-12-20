@@ -6,6 +6,7 @@
   const date=value=>value?new Intl.DateTimeFormat('es-AR',{timeZone:TZ,dateStyle:'short',timeStyle:'medium'}).format(new Date(value)):'—';
   const localInput=value=>new Intl.DateTimeFormat('sv-SE',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)).replace(' ','T');
   const iso=value=>new Date(value+'-03:00').toISOString();
+  const canSuggest=()=>!!S.myClub && !S.season.historical && ['draft','active'].includes(S.season.status);
   const route=id=>`#/s/${S.sid}/subastas${id?'/'+id:''}`;
   const alive=v=>view===v && location.hash===v.hash && S.sid===v.sid;
   const now=()=>Date.now()+(view?.offset||0);
@@ -16,8 +17,12 @@
   U.register('subastas',async id=>{
     S.auctionsTouched=true;
     if(poll)clearInterval(poll);if(tick)clearInterval(tick);
+    if(id==='pedidos'){
+      view=null;
+      return renderSuggestions();
+    }
     const v=view={sid:S.sid,hash:location.hash,id:id||null,filter:'open',feed:{auctions:[],teams:[]},offset:0,loading:false};
-    $('#app').innerHTML=pageHead('Subastas',esc(S.season.name),`${isAdmin()&&S.season.status==='active'?'<button id="auction-create">Nueva subasta</button>':''}`)+
+    $('#app').innerHTML=pageHead('Subastas',esc(S.season.name),`${!id&&(S.myClub||isAdmin())?`<a class="btn secondary" href="${route('pedidos')}">Pedidos de jugadores</a>`:''}${isAdmin()&&S.season.status==='active'?'<button id="auction-create">Nueva subasta</button>':''}`)+
       '<div id="auction-service"></div><p class="small muted">Pujas públicas · horarios de Argentina (UTC−3) · prórroga de 5 minutos. El ganador paga al UML Bank al adjudicar, incluso con el mercado cerrado.</p>'+
       (id?'<div id="auction-detail"></div>':'<div class="tabs" id="auction-tabs"><button data-au-filter="open" class="active">Abiertas y programadas</button><button data-au-filter="finished">Finalizadas</button><button data-au-filter="all">Todas</button></div><div id="auction-list"></div>');
     if($('#auction-create'))$('#auction-create').onclick=()=>openPicker();
@@ -120,35 +125,105 @@
       $('#auction-bid-amount').value='';U.validateNumberInput($('#auction-bid-amount'));toast(result.extended?'Puja registrada · prórroga de 5 minutos':'Puja registrada','ok');await refresh(v);
     }catch(e){err(e);if(alive(v))await refresh(v);}finally{busy=false;if(alive(v))updateBid(v);}
   }
-  async function openPicker(){
+  async function renderSuggestions(){
+    const sid=S.sid, hash=location.hash;
+    const current=()=>S.sid===sid && location.hash===hash;
+    const back=`<a class="btn secondary" href="${route()}">Volver a Subastas</a>`;
+    $('#app').innerHTML=pageHead('Pedidos de jugadores',esc(S.season.name),back)+
+      `<div class="card"><p>Proponé un jugador del Option File vigente para que los administradores lo consideren en una futura subasta. Enviar un pedido no cuesta dinero ni reserva un cupo.</p>
+        ${canSuggest()?'<button id="auction-suggest-open">Sugerir jugador</button>':''}<div class="loading" id="auction-suggestion-list">Cargando pedidos…</div></div>`;
+    const suggest=$('#auction-suggest-open');
+    if(suggest)suggest.onclick=()=>openPicker(true);
+    const host=$('#auction-suggestion-list');
+    if(!S.myClub&&!isAdmin()){
+      host.className='muted';
+      host.textContent='Los DT asignados pueden consultar los pedidos de su club.';
+      return;
+    }
     try{
-      if(!isAdmin())throw new Error('Solo administradores.');
-      picker={page:0,request:0,rows:[]};
+      const rows=await rpc('auction_suggestion_list',{p_season:sid});
+      if(!current()||!host.isConnected)return;
+      const canReview=isAdmin()&&!S.season.historical&&S.season.status!=='closed';
+      const canPublish=canReview&&S.season.status==='active';
+      const stateLabel={pending:'Pendiente',dismissed:'Descartado',published:'Subasta publicada'};
+      host.className='';
+      host.innerHTML=rows.length?`<div class="table-wrap"><table><thead><tr><th>Jugador</th><th>Club</th><th>Fecha</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>${rows.map(r=>`<tr><td><b>${esc(r.player_name)}</b><div class="small muted">ID: ${esc(r.pes_id)}</div></td>
+        <td>${esc(r.club_name)}</td><td>${date(r.requested_at)}</td><td>${stateLabel[r.status]}${r.status==='pending'&&r.unavailable?`<div class="small muted">${esc(r.unavailable)}</div>`:''}</td>
+        <td><div class="row">${r.auction_id?`<a href="${route(r.auction_id)}">Ver subasta</a>`:
+          r.status==='pending'&&canReview?`${canPublish&&!r.unavailable?`<button type="button" class="sm" data-au-suggestion-publish="${esc(r.id)}">Preparar subasta</button>`:''}
+          <button type="button" class="sm secondary" data-au-suggestion-dismiss="${esc(r.id)}">Descartar</button>`:''}</div></td></tr>`).join('')}</tbody></table></div>`:
+        '<p class="muted mt">Todavía no hay pedidos.</p>';
+      host.querySelectorAll('[data-au-suggestion-publish]').forEach(button=>button.onclick=()=>{
+        const row=rows.find(r=>r.id===button.dataset.auSuggestionPublish);
+        conditions({pes_id:row.pes_id,name:row.player_name});
+      });
+      host.querySelectorAll('[data-au-suggestion-dismiss]').forEach(button=>button.onclick=()=>U.confirmDo('¿Descartar este pedido?',async()=>{
+        button.disabled=true;
+        try{
+          await rpc('auction_suggestion_dismiss',{p_season:sid,p_id:button.dataset.auSuggestionDismiss});
+          toast('Pedido descartado','ok');
+          if(current())await renderSuggestions();
+        }finally{button.disabled=false;}
+      }));
+    }catch(e){
+      if(current()&&host.isConnected){
+        host.className='alert warn';
+        host.textContent=e.message||'No se pudieron cargar los pedidos.';
+      }
+    }
+  }
+  async function openPicker(suggestion=false){
+    try{
+      if(suggestion?!canSuggest():!isAdmin())return;
+      const state=picker={page:0,request:0,rows:[],suggestion,sid:S.sid,club:S.myClub,hash:location.hash};
       const facets=await rpc('of_facets',{});
-      modal(`<h2>Seleccionar jugador del Option File</h2><form id="auction-search" class="of-filters mb"><div class="field"><label for="auction-search-name">Nombre o ID</label><input id="auction-search-name"></div><div class="field"><label for="auction-search-team">Equipo del EDIT</label><select id="auction-search-team"><option value="">Todos</option>${(facets.teams||[]).filter(Boolean).map(t=>U.opt(t,t,'')).join('')}</select></div><button class="secondary">Buscar</button></form><div id="auction-candidates"></div>`,true);
-      $('#auction-search').onsubmit=e=>{e.preventDefault();picker.page=0;searchCandidates();};await searchCandidates();
+      if(picker!==state||location.hash!==state.hash)return;
+      modal(`<h2>${suggestion?'Sugerir jugador para subasta':'Seleccionar jugador del Option File'}</h2><form id="auction-search" class="of-filters mb"><div class="field"><label for="auction-search-name">Nombre o ID</label><input id="auction-search-name"></div><div class="field"><label for="auction-search-team">Equipo del EDIT</label><select id="auction-search-team"><option value="">Todos</option>${(facets.teams||[]).filter(Boolean).map(t=>U.opt(t,t,'')).join('')}</select></div><button class="secondary">Buscar</button></form><div id="auction-candidates"></div>`,true);
+      $('#auction-search').onsubmit=e=>{e.preventDefault();state.page=0;searchCandidates();};await searchCandidates();
     }catch(e){err(e);}
+  }
+  async function sendSuggestion(button,state,player){
+    if(button.disabled||location.hash!==state.hash)return;
+    button.disabled=true;
+    try{
+      const created=await rpc('auction_suggest',{p_season:state.sid,p_club:state.club,p_pes_id:player.pes_id});
+      toast(created?'Pedido enviado a los administradores':'Tu club ya sugirió a este jugador',created?'ok':'');
+      if(location.hash===state.hash){
+        if(document.contains(button))closeModal();
+        await renderSuggestions();
+      }
+    }catch(e){err(e);}
+    finally{button.disabled=false;}
   }
   async function searchCandidates(){
     const state=picker,host=$('#auction-candidates');if(!state||!host)return;
     const id=++state.request;host.innerHTML='<div class="loading">Buscando jugadores…</div>';
     try{
-      const data=await rpc('auction_candidates',{p_search:$('#auction-search-name').value.trim(),p_team:$('#auction-search-team').value,p_page:state.page});
+      const search={p_search:$('#auction-search-name').value.trim(),p_team:$('#auction-search-team').value,p_page:state.page};
+      const data=state.suggestion
+        ? await rpc('auction_suggestion_candidates',{p_season:state.sid,...search})
+        : await rpc('auction_candidates',search);
       if(picker!==state||id!==state.request||!document.contains(host))return;
       state.rows=data.players;
-      host.innerHTML=data.version_id?`<div class="table-wrap"><table><thead><tr><th>Jugador / ID</th><th>Pos</th><th>Media</th><th></th></tr></thead><tbody>${data.players.map(p=>`<tr><td><b>${U.playerLabel(p)}</b><div class="tiny muted">ID: ${p.pes_id} · ${esc(p.edit_team)||'Sin equipo en EDIT'}</div>${p.unavailable?'<div class="small muted">'+esc(p.unavailable)+'</div>':''}</td><td>${positionBadge(p.position)}</td><td>${rating(p.overall,true)}</td><td><button class="sm" data-au-pick="${p.pes_id}" ${p.unavailable?'disabled':''}>Elegir</button></td></tr>`).join('')}</tbody></table></div><div class="of-pagination"><button id="auction-pick-prev" class="secondary sm" ${state.page?'':'disabled'}>Anterior</button><span class="small">Página ${state.page+1}</span><button id="auction-pick-next" class="secondary sm" ${data.players.length===20?'':'disabled'}>Siguiente</button></div>`:'<p class="empty">Primero cargá una versión del Option File.</p>';
+      host.innerHTML=data.version_id?`<div class="table-wrap"><table><thead><tr><th>Jugador / ID</th><th>Pos</th><th>Media</th><th></th></tr></thead><tbody>${data.players.map(p=>`<tr><td><b>${U.playerLabel(p)}</b><div class="tiny muted">ID: ${p.pes_id} · ${esc(p.edit_team)||'Sin equipo en EDIT'}</div>${p.unavailable?'<div class="small muted">'+esc(p.unavailable)+'</div>':''}</td><td>${positionBadge(p.position)}</td><td>${rating(p.overall,true)}</td><td><button class="sm" data-au-pick="${p.pes_id}" ${p.unavailable?'disabled':''}>${state.suggestion?'Enviar pedido':'Elegir'}</button></td></tr>`).join('')}</tbody></table></div><div class="of-pagination"><button id="auction-pick-prev" class="secondary sm" ${state.page?'':'disabled'}>Anterior</button><span class="small">Página ${state.page+1}</span><button id="auction-pick-next" class="secondary sm" ${data.players.length===20?'':'disabled'}>Siguiente</button></div>`:'<p class="empty">Primero cargá una versión del Option File.</p>';
       if($('#auction-pick-prev')){$('#auction-pick-prev').onclick=()=>{state.page--;searchCandidates();};$('#auction-pick-next').onclick=()=>{state.page++;searchCandidates();};}
-      host.querySelectorAll('[data-au-pick]').forEach(b=>b.onclick=()=>conditions(state.rows.find(p=>p.pes_id===Number(b.dataset.auPick))));
+      host.querySelectorAll('[data-au-pick]').forEach(button=>button.onclick=()=>{
+        const picked=state.rows.find(p=>Number(p.pes_id)===Number(button.dataset.auPick));
+        if(!picked)return;
+        if(state.suggestion)sendSuggestion(button,state,picked);
+        else conditions(picked);
+      });
     }catch(e){if(document.contains(host))host.innerHTML='<p class="alert warn">'+esc(e.message)+'</p>';}
   }
   function conditions(p,a=null){
     if(!isAdmin())return;
-    const serverNow=now();
+    const serverNow=now(),sid=S.sid,hash=location.hash;
     modal(`<h2>${a?'Editar condiciones':'Nueva subasta'}</h2><p><b>${U.playerLabel(p)}</b> · ID: ${p.pes_id||a?.pes_id}</p><form id="auction-save-form"><div class="fields"><div><label>Precio inicial</label>${U.numberInput({ name: 'initial', min: '1', max: '1000000000000', step: '1', required: true, value: a?a.initial_amount:'' })}</div><div><label>Incremento mínimo</label>${U.numberInput({ name: 'increment', min: '1', max: '1000000000000', step: '1', required: true, value: a?a.min_increment:'' })}</div></div><div class="fields"><div><label>Inicio · hora de Argentina</label><input name="starts" type="datetime-local" required value="${localInput(a?a.starts_at:serverNow+60000)}"></div><div><label>Cierre · hora de Argentina</label><input name="ends" type="datetime-local" required value="${localInput(a?a.ends_at:serverNow+3600000)}"></div></div><p class="small muted">El cierre se prorroga hasta 5 minutos después de cada puja válida en los últimos 5 minutos. Las condiciones no se pueden editar después de la primera oferta.</p><div class="row"><button>${a?'Guardar condiciones':'Publicar subasta'}</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`);
     $('#auction-save-form').onsubmit=async e=>{
-      e.preventDefault();const button=e.submitter;button.disabled=true;
+      e.preventDefault();if(location.hash!==hash)return;const button=e.submitter;button.disabled=true;
       try{
-        const data=U.numericFormData(e.target),id=await rpc('auction_save',{p_season:S.sid,p_pes_id:p.pes_id||a.pes_id,p_initial:Number(data.get('initial')),p_increment:Number(data.get('increment')),p_starts:iso(data.get('starts')),p_ends:iso(data.get('ends')),p_id:a?.id||null});
+        const data=U.numericFormData(e.target),id=await rpc('auction_save',{p_season:sid,p_pes_id:p.pes_id||a.pes_id,p_initial:Number(data.get('initial')),p_increment:Number(data.get('increment')),p_starts:iso(data.get('starts')),p_ends:iso(data.get('ends')),p_id:a?.id||null});
         closeModal();toast(a?'Condiciones guardadas':'Subasta publicada','ok');if(location.hash===route(id))await refresh(view);else location.hash=route(id);
       }catch(x){err(x);if(document.contains(button))button.disabled=false;}
     };

@@ -1,0 +1,11 @@
+Pedidos de jugadores para subastas UML
+
+1. En Supabase → SQL Editor, ejecutá 20261220_auction_suggestions.sql.
+   Presupone que ya funciona Subastas y que está instalada la migración de Comunidad.
+2. Copiá js/auctions.js al proyecto. El index.html incluido parte de la versión web
+   publicada y actualiza únicamente la referencia a ese archivo. Si tu proyecto tiene
+   un index.html con otros cambios, conservá ese archivo y cambiá la referencia a
+   js/auctions.js?v=pedidos-1.
+3. Publicá los archivos web con el flujo habitual a Vercel.
+4. Abrí Mercado → Subastas → Pedidos de jugadores. Como DT, probá sugerir un
+   jugador disponible. Como admin, verificá el aviso y los controles del pedido.
