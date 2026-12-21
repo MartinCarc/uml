@@ -1,0 +1,24 @@
+UML · Cesiones por media temporada o una temporada
+
+Instalación
+1. En Supabase → SQL Editor, ejecutá 20261222_player_loan_duration.sql
+   en una consulta nueva. Requiere 20261221_loan_terms.sql del ZIP anterior.
+   Si esa consulta todavía no se aplicó, encontrás una copia en este ZIP.
+   Ejecutá primero la de condiciones y después la de duración.
+2. Copiá index.html, js/admin.js y js/market.js en las mismas rutas del
+   proyecto UML. Subilos al repositorio conectado a Vercel.
+
+Uso
+Desde Mercado → Cedibles, elegí Media temporada o 1 temporada al pedir
+una cesión. El campo de condiciones sigue disponible y el plazo puede
+cambiarse en una contraoferta. La duración empieza cuando el jugador
+se incorpora al club, también si el acuerdo quedó en espera.
+Las cesiones anteriores conservan su devolución al cierre.
+
+Admin → Temporada
+Usá «Abrir mercado de mitad de temporada» para activar las devoluciones
+de ese hito. Si ya está abierto el mercado de mitad de temporada cuando
+instalás el cambio, usá «Registrar este mercado como mitad de temporada».
+«Abrir otro mercado» procesa la cola sin adelantar el vencimiento.
+Si una temporada se cierra sin registrar su mercado de mitad de temporada,
+las devoluciones pendientes de ese mercado se realizan al cierre.

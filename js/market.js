@@ -87,13 +87,32 @@
     render();
   }
   const pendingCount = () => { const n = S.offers.filter((o) => o.status === 'pending' && o.responder_turn === S.myClub).length; return n ? ` (${n})` : ''; };
-  const squadCountLabel = (cid) => { const n = squad(cid).length; const lim = cfg().squad_limit; const pend = S.queue.filter((q) => q.club_id === cid && ['free_sign', 'auction', 'raffle'].includes(q.kind)).length; return `<span style="color:${n >= lim ? 'var(--red)' : 'inherit'}">${n}/${lim}</span>${pend ? ` <span class="muted small">+${pend} por ingresar</span>` : ''}`; };
+  const squadCountLabel = (cid) => { const n = squad(cid).length; const lim = cfg().squad_limit; const pend = S.queue.filter((q) => q.club_id === cid && ['free_sign', 'auction', 'raffle'].includes(q.kind)).length; const returning = S.players.filter(p => !p.retired && p.loan_offer_id && p.loan_from_club_id === cid).length; return `<span style="color:${n >= lim ? 'var(--red)' : 'inherit'}">${n}/${lim}</span>${pend ? ` <span class="muted small">+${pend} por ingresar</span>` : ''}${returning ? ` <span class="muted small">+${returning} con cupo reservado por cesión</span>` : ''}`; };
   function playersTable(list, opts = {}) {
     return `<table class="market-players"><thead><tr><th>Jugador</th>${opts.club ? '<th class="market-column-wide">Equipo</th>' : ''}<th>Pos</th><th class="num market-column-wide">Edad</th><th class="num">Media</th>${opts.price ? '<th class="num">Valor</th>' : ''}<th aria-label="Acciones"></th></tr></thead><tbody>${list.map((p) => `<tr><td><a href="#/s/${S.sid}/jugador/${p.id}" class="market-player-link"><b>${U.playerLabel(p)}</b></a> ${sancBadges(p.id)}<small class="market-player-extra muted">${opts.club ? `${esc(club(p.club_id)?.name)} · ` : ''}${p.age} años</small></td>${opts.club ? `<td class="market-column-wide">${clubLabel(p.club_id)}</td>` : ''}<td>${U.positionBadge(p.position)}</td><td class="num market-column-wide">${p.age}</td><td class="num">${U.rating(p.overall, true)}</td>${opts.price ? `<td class="num">${p.value == null ? '—' : fmtM(p.value)}</td>` : ''}<td class="right">${opts.actions ? opts.actions(p) : ''}</td></tr>`).join('')}</tbody></table>`;
   }
   const transferArrow = (left) => `<svg class="transfer-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${left ? 'M21 12H3m0 0 5-5m-5 5 5 5' : 'M3 12h18m0 0-5-5m5 5-5 5'}"/></svg>`;
-  const loanTerms = o => o.is_loan && o.loan_terms ? `<div class="transfer-terms"><b>Condiciones de la cesión</b><div>${esc(o.loan_terms)}</div></div>` : '';
-  const loanTermsField = (value = '') => `<div class="field"><label for="offer-loan-terms">Condiciones de la cesión (opcional)</label>
+  const loanLengths = { 1: 'Media temporada', 2: '1 temporada' };
+  const loanReturnLabels = {
+    midpoint: 'Mercado de mitad de temporada',
+    closing: 'Cierre de temporada',
+    next_midpoint: 'Mercado de mitad de la temporada siguiente',
+  };
+  function loanSchedule(o) {
+    if (!o.is_loan) return '';
+    const length = loanLengths[o.loan_half_seasons];
+    const milestone = loanReturnLabels[o.loan_return_phase];
+    return [length && 'Duración: ' + length,
+      o.loan_returned_at ? 'Devuelto el ' + date(o.loan_returned_at) : milestone && 'Devolución: ' + milestone,
+      !length && 'Devolución al cierre de temporada'].filter(Boolean).join(' · ');
+  }
+  const loanTerms = o => o.is_loan ? `<div class="transfer-terms"><b>${esc(loanSchedule(o))}</b>
+    ${o.loan_terms ? `<div class="mt"><b>Condiciones de la cesión</b><div>${esc(o.loan_terms)}</div></div>` : ''}</div>` : '';
+  const loanFields = (length = 2, value = '') => `<div class="field">
+    <label for="offer-loan-length">Duración de la cesión</label><select id="offer-loan-length" name="loan_half_seasons" required>
+      ${Object.entries(loanLengths).map(([n, label]) => opt(n,label,String(length))).join('')}
+    </select><p class="help">El plazo empieza cuando se ejecuta la cesión. Media temporada cubre un tramo y 1 temporada cubre dos.</p></div>
+    <div class="field"><label for="offer-loan-terms">Condiciones de la cesión (opcional)</label>
     <textarea id="offer-loan-terms" name="loan_terms" maxlength="1000" rows="3">${esc(value)}</textarea></div>`;
   function transferCard(o) {
     const buyer = { club: club(o.buyer_club_id), ids: o.players_give || [], money: Number(o.money_give) };
@@ -151,19 +170,19 @@
       <div class="kicker mb">Pido de ${esc(club(sellerId)?.name)}</div><div class="check-list mb">${theirSquad.map((p) => check(p, 'ask', prefill.ask)).join('')}</div>
       ${prefill.loan ? '' : `<div class="kicker mb">Entrego de mi equipo (opcional)</div><div class="check-list mb">${mySquad.map((p) => check(p, 'give', prefill.give)).join('')}</div>`}
       <div class="fields"><div><label>Dinero que pago (${U.CUR})</label>${U.numberInput({ name: 'money_give', min: '0', step: '100000', value: prefill.money_give ?? 0 })}</div><div><label>Dinero que pido a cambio (${U.CUR})</label>${U.numberInput({ name: 'money_ask', min: '0', step: '100000', value: prefill.money_ask ?? 0 })}</div></div>
-      ${prefill.loan ? loanTermsField(prefill.loan_terms) : ''}
+      ${prefill.loan ? loanFields(prefill.loan_half_seasons, prefill.loan_terms) : ''}
       <div class="help">Disponible: <b>${fmt(available(my))}</b> · Plantel: ${squadCountLabel(my)} (tope ${cfg().squad_limit}). El dinero va en un solo sentido.</div>`;
   }
   A.offerModal = (sellerId, pid, loan = false) => {
     if (!S.myClub) return toast('Necesitás dirigir un equipo para ofertar', 'error');
-    modal(`<h2>${loan ? 'Pedir cesión' : 'Nueva oferta'} a ${esc(club(sellerId)?.name)}</h2>${loan ? '<div class="alert info">Cesión hasta el final de la temporada. El jugador vuelve solo a su club al cerrar la temporada.</div>' : ''}
+    modal(`<h2>${loan ? 'Pedir cesión' : 'Nueva oferta'} a ${esc(club(sellerId)?.name)}</h2>
       <form onsubmit="A.sendOffer(event,'${sellerId}',${loan})">${offerForm(sellerId, { ask: pid ? [pid] : [], loan, money_give: player(pid)?.value || 0 })}
       <div class="row"><button type="submit">Enviar oferta</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`, true);
   };
-  const readOffer = (form) => { const f = U.numericFormData(form); return { ask: f.getAll('ask'), give: f.getAll('give'), money_give: Number(f.get('money_give') || 0), money_ask: Number(f.get('money_ask') || 0), loan_terms: f.get('loan_terms')?.trim() || null }; };
+  const readOffer = (form) => { const f = U.numericFormData(form); return { ask: f.getAll('ask'), give: f.getAll('give'), money_give: Number(f.get('money_give') || 0), money_ask: Number(f.get('money_ask') || 0), loan_terms: f.get('loan_terms')?.trim() || null, loan_half_seasons: Number(f.get('loan_half_seasons')) }; };
   A.sendOffer = async (e, sellerId, loan) => {
     e.preventDefault(); const o = readOffer(e.target);
-    try { await rpc('create_offer', { p_season: S.sid, p_buyer: S.myClub, p_seller: sellerId, p_ask: o.ask, p_give: o.give, p_money_give: o.money_give, p_money_ask: o.money_ask, p_is_loan: loan, ...(o.loan_terms ? { p_loan_terms: o.loan_terms } : {}) }); closeModal(); toast('Oferta enviada. El otro DT tiene que responder.', 'ok'); mTab = 'ofertas'; refresh(); } catch (x) { err(x); }
+    try { await rpc('create_offer', { p_season: S.sid, p_buyer: S.myClub, p_seller: sellerId, p_ask: o.ask, p_give: o.give, p_money_give: o.money_give, p_money_ask: o.money_ask, p_is_loan: loan, ...(loan ? { p_loan_terms: o.loan_terms, p_loan_half_seasons: o.loan_half_seasons } : {}) }); closeModal(); toast('Oferta enviada. El otro DT tiene que responder.', 'ok'); mTab = 'ofertas'; refresh(); } catch (x) { err(x); }
   };
   A.counterModal = (oid) => {
     const o = S.offers.find((x) => x.id === oid);
@@ -175,13 +194,14 @@
         <div class="kicker mb">Jugadores de ${esc(club(sellerId)?.name)} que pasan a ${esc(club(buyerId)?.name)}</div><div class="check-list mb">${squad(sellerId).filter((p) => !p.loan_from_club_id).map((p) => check(p, 'ask', o.players_ask)).join('')}</div>
         ${o.is_loan ? '' : `<div class="kicker mb">Jugadores de ${esc(club(buyerId)?.name)} que pasan a ${esc(club(sellerId)?.name)}</div><div class="check-list mb">${squad(buyerId).filter((p) => !p.loan_from_club_id).map((p) => check(p, 'give', o.players_give)).join('')}</div>`}
         <div class="fields"><div><label>Dinero que paga ${esc(club(buyerId)?.name)}</label>${U.numberInput({ name: 'money_give', min: '0', step: '100000', value: o.money_give })}</div><div><label>Dinero que paga ${esc(club(sellerId)?.name)}</label>${U.numberInput({ name: 'money_ask', min: '0', step: '100000', value: o.money_ask })}</div></div>
-        ${o.is_loan ? loanTermsField(o.loan_terms || '') : ''}
+        ${o.is_loan ? loanFields(o.loan_half_seasons ?? 2, o.loan_terms || '') : ''}
         <div class="row"><button type="submit">Enviar contraoferta</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`, true);
   };
-  A.sendCounter = async (e, oid) => { e.preventDefault(); const o = readOffer(e.target); try { await rpc('counter_offer', { p_offer: oid, p_ask: o.ask, p_give: o.give, p_money_give: o.money_give, p_money_ask: o.money_ask, ...(o.loan_terms != null || S.offers.find(x => x.id === oid)?.loan_terms ? { p_loan_terms: o.loan_terms } : {}) }); closeModal(); toast('Contraoferta enviada', 'ok'); refresh(); } catch (x) { err(x); } };
+  A.sendCounter = async (e, oid) => { e.preventDefault(); const o = readOffer(e.target); try { await rpc('counter_offer', { p_offer: oid, p_ask: o.ask, p_give: o.give, p_money_give: o.money_give, p_money_ask: o.money_ask, ...(o.loan_half_seasons ? { p_loan_terms: o.loan_terms, p_loan_half_seasons: o.loan_half_seasons } : {}) }); closeModal(); toast('Contraoferta enviada', 'ok'); refresh(); } catch (x) { err(x); } };
   A.respond = async (oid, accept) => {
-    const terms = S.offers.find(o => o.id === oid)?.loan_terms;
-    if (accept && !confirm('Al aceptar, el acuerdo es vinculante y no se puede cancelar. ' + (S.season.market_open ? 'Se ejecuta ahora.' : 'Se ejecutará al abrir el próximo mercado.') + (terms ? '\n\nCondiciones de la cesión\n' + terms : '') + '\n\n¿Confirmás?')) return;
+    const offer = S.offers.find(o => o.id === oid);
+    const terms = offer?.loan_terms, schedule = offer && loanSchedule(offer);
+    if (accept && !confirm('Al aceptar, el acuerdo es vinculante y no se puede cancelar. ' + (S.season.market_open ? 'Se ejecuta ahora.' : 'Se ejecutará al abrir el próximo mercado.') + (schedule ? '\n\n' + schedule : '') + (terms ? '\n\nCondiciones de la cesión\n' + terms : '') + '\n\n¿Confirmás?')) return;
     try { await rpc('respond_offer', { p_offer: oid, p_accept: accept }); toast(accept ? 'Acuerdo cerrado' : 'Oferta rechazada', 'ok'); refresh(); } catch (x) { err(x); }
   };
   A.cancelOffer = async (oid) => { try { await rpc('cancel_offer', { p_offer: oid }); toast('Oferta cancelada', 'ok'); refresh(); } catch (x) { err(x); } };

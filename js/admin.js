@@ -176,12 +176,17 @@
     const num = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: k, step: 'any', value: c[k] })}</div>`;
     const occ = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: `occ_${k}`, step: '0.05', min: '0', max: '1', value: c.occupancy[k] })}</div>`;
     const mul = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: `mul_${k}`, step: '0.05', min: '0', value: c.multipliers[k] })}</div>`;
+    const midpoint = !s.loan_midpoint_opened_at;
+    const marketActions = s.market_open
+      ? `<button class="danger" onclick="A.setMarket(false)">Cerrar mercado</button>${midpoint ? '<button class="secondary" onclick="A.setMarket(true,true)">Registrar este mercado como mitad de temporada</button>' : ''}`
+      : `${midpoint ? '<button onclick="A.setMarket(true,true)">Abrir mercado de mitad de temporada</button>' : ''}
+        <button class="${midpoint ? 'secondary' : ''}" onclick="A.setMarket(true)">${midpoint ? 'Abrir otro mercado' : 'Abrir mercado'} (ejecuta ${S.queue.length} en espera)</button>`;
     return `<div class="grid c2">
       <div class="card"><h3>Estado</h3>
         ${s.status === 'draft' ? `<p>La temporada está en preparación. Al iniciarla se conserva el saldo final de cada equipo y se acredita la TV según su división actual. El presupuesto inicial se entrega únicamente en la primera temporada de la etapa. Los sponsors elegidos se pagan al inicio. Antes, asigná los DTs y cargá los planteles.</p><button class="navy" onclick="A.startSeason()">Iniciar temporada</button>` : ''}
         ${s.status === 'active' ? `<p><b>Mercado:</b> <span class="badge ${s.market_open ? 'green' : 'red'}">${s.market_open ? 'Abierto' : 'Cerrado'}</span> <span class="muted small">${esc(s.market_label || '')}</span></p>
-          <div class="row mb">${s.market_open ? `<button class="danger" onclick="A.setMarket(false)">Cerrar mercado</button>` : `<button onclick="A.setMarket(true)">Abrir mercado (ejecuta ${S.queue.length} en espera)</button>`}</div>
-          <div class="hr"></div><p class="small muted">Cerrar la temporada: liquida bonus y devoluciones de sponsors, cobra la multa de fair play, devuelve las cesiones, suma un año a todos los jugadores y retira a los que llegan a ${c.retire_age}. No se puede deshacer.</p><button class="danger" onclick="A.closeSeason()">Cerrar temporada</button>` : ''}
+          <div class="row mb">${marketActions}</div>
+          <div class="hr"></div><p class="small muted">Cerrar la temporada: liquida bonus y devoluciones de sponsors, cobra la multa de fair play, devuelve las cesiones que vencen, suma un año a todos los jugadores y retira a los que llegan a ${c.retire_age}. No se puede deshacer.</p><button class="danger" onclick="A.closeSeason()">Cerrar temporada</button>` : ''}
         ${s.status === 'closed' ? `<p>Temporada cerrada el ${date(s.closed_at)}.</p><a class="btn" href="#/nueva-temporada">Crear la temporada siguiente</a>` : ''}
         ${retiringSoon()}
         <div class="mt"><a class="btn secondary" href="#/s/${S.sid}/banco">Préstamos y liquidaciones · UML Bank</a></div>
@@ -204,10 +209,18 @@
     try { await q(sb().from('seasons').update({ name: f.name, config: nc }).eq('id', S.sid)); toast('Configuración guardada', 'ok'); refresh(); } catch (x) { err(x); }
   };
   A.startSeason = () => U.confirmDo(`¿Iniciar la temporada para ${S.seasonTeams.length} equipos? Se conserva el saldo anterior y se acreditan la TV y los sponsors elegidos. El presupuesto inicial solo se entrega en la primera temporada de la etapa.`, async () => { await rpc('start_season', { p_season: S.sid }); toast('Temporada iniciada', 'ok'); refresh(); });
-  A.setMarket = (open) => {
-    const label = open ? prompt('Nombre de este mercado (se muestra a todos):', S.queue.length ? 'Mercado de mitad de temporada' : 'Mercado abierto') : prompt('Mensaje mientras esté cerrado:', 'Mercado cerrado · próximo: mitad de temporada');
+  A.setMarket = (open, midpoint = false) => {
+    const label = open ? prompt('Nombre de este mercado (se muestra a todos):', midpoint ? 'Mercado de mitad de temporada' : 'Mercado abierto') : prompt('Mensaje mientras esté cerrado:', 'Mercado cerrado');
     if (label === null) return;
-    U.confirmDo(open ? `¿Abrir el mercado? Se ejecutan ${S.queue.length} operaciones en espera.` : '¿Cerrar el mercado? Las negociaciones siguen, pero los pases quedan en espera.', async () => { const n = await rpc('set_market', { p_season: S.sid, p_open: open, p_label: label }); toast(open ? `Mercado abierto · ${n} operaciones ejecutadas` : 'Mercado cerrado', 'ok'); refresh(); });
+    const message = midpoint
+      ? `¿Registrar el mercado de mitad de temporada? Se devuelven las cesiones que vencen y se procesan ${S.queue.length} operaciones en espera.`
+      : open ? `¿Abrir el mercado? Se ejecutan ${S.queue.length} operaciones en espera.` : '¿Cerrar el mercado? Las negociaciones siguen, pero los pases quedan en espera.';
+    U.confirmDo(message, async () => {
+      const args = { p_season: S.sid, p_label: label };
+      const n = midpoint ? await rpc('open_player_midseason_market', args) : await rpc('set_market', { ...args, p_open: open });
+      toast(open ? `Mercado abierto · ${n} operaciones ejecutadas` : 'Mercado cerrado', 'ok');
+      refresh();
+    });
   };
   A.closeSeason = () => { if (prompt('Escribí CERRAR para confirmar el cierre de temporada:') !== 'CERRAR') return; (async () => { try { const r = await rpc('close_season', { p_season: S.sid }); toast(`Temporada cerrada. Retirados: ${r.retired}. Multa: ${r.fairplay_fined || 'nadie'}`, 'ok'); refresh(); } catch (x) { err(x); } })(); };
 
