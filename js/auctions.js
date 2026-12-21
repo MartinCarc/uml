@@ -2,6 +2,7 @@
 (() => {
   const {$,S,esc,fmt,rating,positionBadge,pageHead,isAdmin,rpc,toast,err,modal,closeModal}=U;
   let view=null,poll=null,tick=null,busy=false,picker=null;
+  const filters=new Map();
   const TZ='America/Argentina/Buenos_Aires';
   const date=value=>value?new Intl.DateTimeFormat('es-AR',{timeZone:TZ,dateStyle:'short',timeStyle:'medium'}).format(new Date(value)):'—';
   const localInput=value=>new Intl.DateTimeFormat('sv-SE',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)).replace(' ','T');
@@ -10,10 +11,10 @@
   const route=id=>`#/s/${S.sid}/subastas${id?'/'+id:''}`;
   const alive=v=>view===v && location.hash===v.hash && S.sid===v.sid;
   const now=()=>Date.now()+(view?.offset||0);
-  const get=id=>view?.feed.auctions.find(a=>a.id===id);
+  const get=id=>view?.lots.find(a=>a.id===id);
+  const category=a=>a?.status==='open'?'open':'finished';
   const phase=a=>a.status!=='open'?a.status:now()<new Date(a.starts_at)?'scheduled':now()>=new Date(a.ends_at)?'closing':'live';
   const labels={scheduled:'Programada',live:'En curso',closing:'Plazo terminado · adjudicando',awarded:'Adjudicada',no_bids:'Sin ofertas',cancelled:'Cancelada'};
-  const q=async query=>{const r=await query;if(r.error)throw r.error;return r.data;};
   U.register('subastas',async id=>{
     S.auctionsTouched=true;
     if(poll)clearInterval(poll);if(tick)clearInterval(tick);
@@ -21,12 +22,20 @@
       view=null;
       return renderSuggestions();
     }
-    const v=view={sid:S.sid,hash:location.hash,id:id||null,filter:'open',feed:{auctions:[],teams:[]},offset:0,loading:false};
-    $('#app').innerHTML=pageHead('Subastas',esc(S.season.name),`${!id&&(S.myClub||isAdmin())?`<a class="btn secondary" href="${route('pedidos')}">Pedidos de jugadores</a>`:''}${isAdmin()&&S.season.status==='active'?'<button id="auction-create">Nueva subasta</button>':''}`)+
+    const v=view={sid:S.sid,hash:location.hash,id:id||null,filter:filters.get(S.sid)||'open',lots:[],feed:{auctions:[],teams:[]},offset:0,loading:false};
+    $('#app').innerHTML=pageHead('Subastas',esc(S.season.name),`${S.myClub||isAdmin()?`<a class="btn secondary" href="${route('pedidos')}">Pedidos de jugadores</a>`:''}${isAdmin()&&S.season.status==='active'?'<button id="auction-create">Nueva subasta</button>':''}`)+
       '<div id="auction-service"></div><p class="small muted">Pujas públicas · horarios de Argentina (UTC−3) · prórroga de 5 minutos. El ganador paga al UML Bank al adjudicar, incluso con el mercado cerrado.</p>'+
-      (id?'<div id="auction-detail"></div>':'<div class="tabs" id="auction-tabs"><button data-au-filter="open" class="active">Abiertas y programadas</button><button data-au-filter="finished">Finalizadas</button><button data-au-filter="all">Todas</button></div><div id="auction-list"></div>');
+      '<div class="tabs" id="auction-tabs" aria-label="Estado de las subastas"><button data-au-filter="open">Activas</button><button data-au-filter="finished">Finalizadas</button><button data-au-filter="all">Todas</button></div><div id="auction-list" class="auction-lots"></div>';
     if($('#auction-create'))$('#auction-create').onclick=()=>openPicker();
-    document.querySelectorAll('[data-au-filter]').forEach(b=>b.onclick=()=>{v.filter=b.dataset.auFilter;document.querySelectorAll('[data-au-filter]').forEach(x=>x.classList.toggle('active',x===b));renderList(v);});
+    document.querySelectorAll('[data-au-filter]').forEach(button=>button.onclick=()=>{
+      v.filter=button.dataset.auFilter;
+      filters.set(v.sid,v.filter);
+      if (v.id && v.filter!=='all' && v.filter!==category(get(v.id))) {
+        location.hash=route();
+        return;
+      }
+      renderList(v);
+    });
     await refresh(v,true);
     if(!alive(v))return;
     poll=setInterval(()=>{if(!alive(v)){clearInterval(poll);clearInterval(tick);return;}if(!document.hidden)refresh(v);},4000);
@@ -35,15 +44,25 @@
   async function refresh(v,initial=false){
     if(!alive(v)||v.loading)return;v.loading=true;
     try{
-      const feed=await rpc('auction_feed',{p_season:v.sid,p_auction:v.id});
+      const catalogue=await rpc('auction_feed',{p_season:v.sid,p_auction:null});
       if(!alive(v))return;
-      v.feed=feed;v.offset=new Date(feed.server_now)-Date.now();
+      const feed=v.id ? await rpc('auction_feed',{p_season:v.sid,p_auction:v.id}) : catalogue;
+      if(!alive(v))return;
+      v.feed=feed;
+      const selected=v.id && feed.auctions[0];
+      v.lots=catalogue.auctions.map(a=>selected?.id===a.id ? selected : a);
+      if (selected && !v.lots.some(a=>a.id===selected.id)) v.lots.unshift(selected);
+      if (selected && v.filter!=='all') {
+        v.filter=category(selected);
+        filters.set(v.sid,v.filter);
+      }
+      v.offset=new Date(feed.server_now)-Date.now();
       for(const row of feed.teams){const t=S.seasonTeams.find(t=>t.club_id===row.club_id);if(t){t.budget=row.budget;t.reserved=row.reserved;}}
       $('#auction-service').innerHTML=!feed.automatic_close_ready?'<div class="alert warn">El cierre automático necesita configuración. '+(isAdmin()?'Aplicá la segunda consulta SQL de subastas para activar Supabase Cron.':'Las nuevas pujas están pausadas hasta que el administrador lo habilite.')+'</div>':'';
       if($('#auction-create'))$('#auction-create').disabled=!feed.automatic_close_ready;
-      if(v.id)renderDetail(v);else renderList(v);
+      renderList(v);
       countdowns(v);updateBid(v);
-    }catch(e){if(alive(v)){const message=esc(e.message||'No se pudo actualizar.');if(initial)$(v.id?'#auction-detail':'#auction-list').innerHTML=`<div class="card"><p>${message}</p><p class="small muted">El administrador debe aplicar las consultas nuevas de subastas antes de usar esta sección.</p></div>`;else $('#auction-service').innerHTML=`<div class="alert warn">No se pudo actualizar. Reintentando… ${message}</div>`;}}
+    }catch(e){if(alive(v)){const message=esc(e.message||'No se pudo actualizar.');if(initial)$('#auction-list').innerHTML=`<div class="card"><p>${message}</p><p class="small muted">El administrador debe aplicar las consultas nuevas de subastas antes de usar esta sección.</p></div>`;else $('#auction-service').innerHTML=`<div class="alert warn">No se pudo actualizar. Reintentando… ${message}</div>`;}}
     finally{v.loading=false;}
   }
   function status(a){const p=phase(a);return `<span class="badge ${p==='live'?'green':p==='awarded'?'blue':p==='cancelled'?'red':''}">${labels[p]}</span>`;}
@@ -55,21 +74,68 @@
     document.querySelectorAll('[data-au-cancel]').forEach(b=>b.onclick=()=>cancelModal(get(b.dataset.auCancel)));
   }
   function renderList(v){
-    const rows=v.feed.auctions.filter(a=>v.filter==='all'||(v.filter==='open'?a.status==='open':a.status!=='open'));
-    $('#auction-list').innerHTML=rows.length?`<div class="auction-grid">${rows.map(a=>{const p=player(a);return `<div class="card"><div class="row between"><h3 style="margin:0"><a href="${route(a.id)}" style="color:inherit">${U.playerLabel(p)}</a></h3>${status(a)}</div><div class="mt">${positionBadge(p.position)} ${rating(p.overall,true)} <span class="small muted">ID: ${a.pes_id}</span></div><p class="mt">${a.top_club_id?`Mayor oferta: <b>${fmt(a.top_amount)}</b><br><span class="small">${esc(a.top_club)}</span>`:`Precio inicial: <b>${fmt(a.initial_amount)}</b>`}</p><p class="small muted">Inicio: ${date(a.starts_at)}<br>Cierre: ${date(a.ends_at)}<br>${clock(a)}</p>${a.closing_error?'<p class="alert warn">El cierre necesita revisión administrativa.</p>':''}<a class="btn secondary sm" href="${route(a.id)}">Ver subasta y pujas</a>${staff(a)}</div>`;}).join('')}</div>`:'<div class="card empty">No hay subastas en esta lista.</div>';
-    bindStaff();
+    const list=$('#auction-list');
+    document.querySelectorAll('[data-au-filter]').forEach(button=>{
+      const active=button.dataset.auFilter===v.filter;
+      button.classList.toggle('active',active);
+      button.setAttribute('aria-pressed',String(active));
+    });
+    const rows=v.lots.filter(a=>v.filter==='all'||v.filter===category(a));
+    const layout=rows.map(a=>a.id).join(',');
+    if (list.dataset.layout!==layout) {
+      const existingDetail=$('#auction-detail');
+      list.dataset.layout=layout;
+      list.innerHTML=rows.map(a=>`<article class="auction-lot" data-au-lot="${a.id}"><a class="auction-lot-row" href="${route(a.id===v.id?null:a.id)}" aria-expanded="${a.id===v.id}" ${a.id===v.id?'aria-controls="auction-detail"':''}></a>${a.id===v.id?'<section id="auction-detail" class="auction-expanded"></section>':''}</article>`).join('');
+      if (existingDetail && $('#auction-detail')) $('#auction-detail').replaceWith(existingDetail);
+      if (!rows.length) list.innerHTML='<div class="empty">No hay subastas en esta lista.</div>';
+      if (v.id && !get(v.id)) list.insertAdjacentHTML('afterbegin','<div class="alert warn">Subasta inexistente en esta temporada.</div>');
+    }
+    [...list.querySelectorAll('.auction-lot-row')].forEach((row,i)=>{
+      const a=rows[i], p=player(a);
+      const markup=`<span class="auction-lot-player">${U.playerFace(p,36)}<span><strong>${esc(p.name)}</strong><small>${positionBadge(p.position)} ${rating(p.overall,true)} ${status(a)}</small></span></span>
+        <span class="auction-lot-price"><small>${a.top_club_id ? 'Mayor oferta' : 'Precio inicial'}</small><strong>${fmt(a.top_club_id ? a.top_amount : a.initial_amount)}</strong></span>
+        <span class="auction-lot-leader"><small>Líder</small>${a.top_club_id ? U.clubLabel(a.top_club_id,false) : 'Sin pujas'}</span>
+        <span class="auction-lot-time">${clock(a)}<small>${a.bid_count} ${Number(a.bid_count)===1?'puja':'pujas'}</small></span>
+        <span class="auction-lot-chevron" aria-hidden="true">⌄</span>`;
+      if (row.auctionMarkup!==markup) {
+        row.auctionMarkup=markup;
+        row.innerHTML=markup;
+      }
+    });
+    if ($('#auction-detail')) renderDetail(v);
+    countdowns(v);
   }
   function renderDetail(v){
     const a=v.feed.auctions[0];if(!a){v.profileData=null;$('#auction-detail').innerHTML='<div class="card empty">Subasta inexistente en esta temporada.</div>';return;}
     const p=player(a);
     if(!$('#auction-summary')){
-      $('#auction-detail').innerHTML='<a class="btn secondary sm mb" href="'+route()+'">Volver a las subastas</a>'+
-        '<div id="auction-player-profile"></div><div class="grid c2 of-layout"><div class="card"><h3>Pujas públicas</h3><div id="auction-public-bids"></div></div><div class="card"><h3>Historial</h3><div id="auction-events"></div></div></div>';
-      $('#auction-player-profile').innerHTML=U.playerProfile({...p, pes_id:a.pes_id}, {
-        afterHeader:'<div class="grid c2 of-layout"><div id="auction-summary"></div><div class="card" id="auction-bidding"></div></div>',
+      $('#auction-detail').innerHTML=`
+        <div class="auction-fold"><div class="auction-fold-history">
+          <div class="tabs auction-detail-tabs" aria-label="Información de la subasta">
+            ${[['bids','Pujas públicas'],['events','Historial'],['player','Jugador']].map(([key,label])=>`<button type="button" class="sm${key==='bids'?' active':''}" data-au-detail-tab="${key}" aria-pressed="${key==='bids'}">${label}</button>`).join('')}
+          </div>
+          <section data-au-detail="bids"><div id="auction-public-bids"></div></section>
+          <section data-au-detail="events" hidden><div id="auction-events"></div><div id="auction-summary"></div></section>
+          <section data-au-detail="player" hidden><div id="auction-player-profile"></div></section>
+        </div><aside class="auction-fold-side"><div id="auction-result"></div><div class="card" id="auction-bidding"></div><div id="auction-staff"></div></aside></div>`;
+      const tabs=$('#auction-detail').querySelectorAll('[data-au-detail-tab]');
+      const panels=$('#auction-detail').querySelectorAll('[data-au-detail]');
+      tabs.forEach(button=>button.onclick=()=>{
+        tabs.forEach(tab=>{
+          tab.classList.toggle('active',tab===button);
+          tab.setAttribute('aria-pressed',String(tab===button));
+        });
+        panels.forEach(panel=>panel.hidden=panel.dataset.auDetail!==button.dataset.auDetailTab);
       });
+      $('#auction-player-profile').innerHTML=U.playerProfile({...p, pes_id:a.pes_id});
       const managed=v.feed.teams.filter(t=>S.user&&t.manager_id===S.user.id);
-      $('#auction-bidding').innerHTML=managed.length?`<h3>Presentar una puja</h3><form id="auction-bid-form"><div class="field"><label for="auction-bid-club">Tu equipo</label><select id="auction-bid-club">${managed.map(t=>U.opt(t.club_id,U.club(t.club_id)?.name||t.name||'Equipo',S.myClub)).join('')}</select></div><p id="auction-available" class="small muted"></p><div class="field"><label for="auction-bid-amount">Importe de la oferta</label>${U.numberInput({ id: 'auction-bid-amount', step: '1', max: '1000000000000', required: true })}</div><p id="auction-minimum" class="small"></p><p class="small muted">La puja es vinculante. Si vas ganando, se reserva el dinero y un cupo. Al adjudicar se cobra de inmediato.</p><button id="auction-bid-submit">Confirmar puja</button><p id="auction-bid-state" class="small muted mt" role="status"></p></form>`:'<h3>Participar</h3><p class="muted">'+(!S.user?'<a href="#/login">Ingresá</a> con la cuenta del DT para pujar.':'Solo el DT asignado a un equipo en esta temporada puede pujar.')+'</p>';
+      $('#auction-bidding').innerHTML=managed.length?`<h3>Presentar una puja</h3><form id="auction-bid-form"><div class="field" ${managed.length===1?'hidden':''}>
+        <label for="auction-bid-club">Tu equipo</label><select id="auction-bid-club">${managed.map(t=>U.opt(t.club_id,U.club(t.club_id)?.name||t.name||'Equipo',S.myClub)).join('')}</select></div>
+        <p id="auction-minimum" class="small muted"></p>
+        <label for="auction-bid-amount">Tu importe</label><div class="auction-bid-fields">${U.numberInput({ id:'auction-bid-amount', step:'1', max:'1000000000000', required:true })}<button id="auction-bid-submit">Confirmar puja</button></div>
+        <p id="auction-available" class="auction-wallet small"></p><p id="auction-close-note" class="small muted"></p>
+        <p class="small muted">La puja es vinculante. Si vas ganando, se reserva el dinero y un cupo. Al adjudicar se cobra de inmediato.</p>
+        <p id="auction-bid-state" class="small muted mt" role="status"></p></form>`:'<h3>Participar</h3><p class="muted">'+(!S.user?'<a href="#/login">Ingresá</a> con la cuenta del DT para pujar.':'Solo el DT asignado a un equipo en esta temporada puede pujar.')+'</p>';
       if($('#auction-bid-form')){
         $('#auction-bid-club').onchange=()=>updateBid(v);
         $('#auction-bid-form').onsubmit=e=>submitBid(e,v);
@@ -87,18 +153,31 @@
       [...host.querySelectorAll('[role="tab"]')].find(tab=>tab.textContent===selected)?.click();
     }
     v.profileData=profileData;
-    $('#auction-summary').innerHTML=`<div class="card"><div class="row between mb"><h3>Estado de la subasta</h3>${status(a)}</div><div class="row between mb"><div><span class="small muted">${a.top_club_id?'Mayor oferta · '+esc(a.top_club):'Precio inicial'}</span><br><b>${fmt(a.top_club_id?a.top_amount:a.initial_amount)}</b></div>${clock(a)}</div><div class="grid auction-terms"><div><b>Inicio</b><p class="small">${date(a.starts_at)}</p></div><div><b>Cierre actual</b><p class="small">${date(a.ends_at)}</p></div><div><b>Incremento mínimo</b><p>${fmt(a.min_increment)}</p></div></div><p class="small muted">Cada oferta válida en los últimos 5 minutos deja nuevamente 5 minutos para responder. Horarios de Argentina.</p>${a.status==='awarded'?`<div class="alert ok">Adjudicada a <b>${esc(a.top_club)}</b> por ${fmt(a.top_amount)}. El pago al UML Bank ya fue registrado. ${a.queue_pending?'La incorporación espera la apertura del mercado; no se volverá a cobrar.':a.delivered?'El jugador ya se incorporó al equipo.':'La incorporación ya fue procesada.'}</div>`:''}${a.status==='no_bids'?'<p>Finalizó sin ofertas. No hubo cobros ni incorporación.</p>':''}${a.status==='cancelled'?`<p>Motivo de cancelación: ${esc(a.cancel_reason)}</p>`:''}${a.closing_error?`<div class="alert warn">El cierre requiere revisión administrativa.${isAdmin()?'<br>'+esc(a.closing_error):''}</div>`:''}${staff(a)}</div>`;
-    $('#auction-public-bids').innerHTML=v.feed.bids.length?`<div class="table-wrap"><table><thead><tr><th>Equipo / DT</th><th>Oferta</th><th>Fecha y hora</th></tr></thead><tbody>${v.feed.bids.map(b=>`<tr><td><b>${esc(b.club_name)}</b><div class="small muted">${esc(b.manager_name)}</div></td><td class="money">${fmt(b.amount)}</td><td class="small">${date(b.placed_at)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Todavía no hay ofertas.</p>';
+    $('#auction-summary').innerHTML=`<div class="card mt"><div class="row between mb"><h3>Estado de la subasta</h3>${status(a)}</div>
+      <div class="grid auction-terms"><div><b>Inicio</b><p class="small">${date(a.starts_at)}</p></div><div><b>Cierre actual</b><p class="small">${date(a.ends_at)}</p></div><div><b>Incremento mínimo</b><p>${fmt(a.min_increment)}</p></div></div>
+      <p class="small muted">Cada oferta válida en los últimos 5 minutos deja nuevamente 5 minutos para responder. Horarios de Argentina.</p></div>`;
+    $('#auction-result').innerHTML=a.status==='awarded'? `<div class="alert ok">Adjudicada a <b>${esc(a.top_club)}</b> por ${fmt(a.top_amount)}. El pago al UML Bank ya fue registrado. ${a.queue_pending?'La incorporación espera la apertura del mercado; no se volverá a cobrar.':a.delivered?'El jugador ya se incorporó al equipo.':'La incorporación ya fue procesada.'}</div>` :
+      a.status==='no_bids'?'<p>Finalizó sin ofertas. No hubo cobros ni incorporación.</p>' :
+      a.status==='cancelled'?`<p>Motivo de cancelación: ${esc(a.cancel_reason)}</p>` :
+      a.closing_error?`<div class="alert warn">El cierre requiere revisión administrativa.${isAdmin()?'<br>'+esc(a.closing_error):''}</div>`:'';
+    $('#auction-staff').innerHTML=staff(a);
+    if ($('#auction-close-note')) $('#auction-close-note').textContent='Cierre: '+date(a.ends_at)+'. Si hay una puja válida en los últimos 5 minutos, el reloj vuelve a 5:00.';
+    const active = a.status==='open';
+    const publicBids = active ? v.feed.bids.slice(0,5) : v.feed.bids;
+    $('#auction-public-bids').innerHTML=`<div class="row between mb"><strong>${active?'Últimas 5 pujas':'Historial completo de pujas'}</strong><span class="small muted">${active?`${publicBids.length} de ` : ''}${v.feed.bids.length} pujas</span></div>`+
+      (publicBids.length ? `<ol class="auction-bid-history">${publicBids.map(b=>`<li><div><b>${esc(b.club_name)}</b><small>${esc(b.manager_name)} · ${date(b.placed_at)}</small></div><strong class="money">${fmt(b.amount)}</strong></li>`).join('')}</ol>` : '<p class="muted">Todavía no hay ofertas.</p>');
+    $('#auction-bidding').hidden=!active;
     const events={created:'Publicación',edited:'Condiciones editadas',extended:'Prórroga de 5 minutos',cancelled:'Cancelación',awarded:'Adjudicación y pago al UML Bank',no_bids:'Cierre sin ofertas',close_error:'Cierre en revisión'};
     $('#auction-events').innerHTML=v.feed.events.map(e=>`<div class="list-item"><div><b>${events[e.kind]||esc(e.kind)}</b>${e.kind==='extended'?'<div class="small">Nuevo cierre: '+date(e.details.ends_at)+'</div>':''}${e.kind==='cancelled'?'<div class="small">'+esc(e.details.reason)+'</div>':''}</div><span class="tiny muted">${date(e.created_at)}</span></div>`).join('');
     bindStaff();
   }
   function countdowns(v){
     document.querySelectorAll('[data-au-clock]').forEach(el=>{
-      const a=v.feed.auctions.find(a=>a.id===el.dataset.auClock);if(!a)return;
-      const p=phase(a);if(!['scheduled','live'].includes(p)){el.textContent=labels[p];return;}
+      const a=get(el.dataset.auClock);if(!a)return;
+      const p=phase(a);if(!['scheduled','live'].includes(p)){el.classList.remove('is-urgent');el.textContent=labels[p];return;}
       let seconds=Math.max(0,Math.ceil((new Date(p==='scheduled'?a.starts_at:a.ends_at)-now())/1000));
       const days=Math.floor(seconds/86400);seconds%=86400;const hours=Math.floor(seconds/3600);seconds%=3600;const minutes=Math.floor(seconds/60);seconds%=60;
+      el.classList.toggle('is-urgent',p==='live'&&new Date(a.ends_at)-now()<=300000);
       el.textContent=(p==='scheduled'?'Comienza en ':'Cierra en ')+(days?days+' d ':'')+[hours,minutes,seconds].map(n=>String(n).padStart(2,'0')).join(':');
     });
   }
@@ -112,8 +191,8 @@
       amount.placeholder = minimum.toLocaleString('es-AR', { useGrouping: 'always' });
       U.validateNumberInput(amount);
     }
-    $('#auction-minimum').textContent='Oferta mínima actual: '+fmt(minimum);
-    $('#auction-available').textContent='Saldo libre: '+fmt(Number(team.budget)-Number(team.reserved))+(a.top_club_id===team.club_id?' · Tu reserva en esta subasta: '+fmt(a.top_amount):'')+' · Cupos comprometidos: '+team.count+'/'+team.limit;
+    $('#auction-minimum').textContent='Mínimo '+fmt(minimum)+' · Incremento '+fmt(a.min_increment);
+    $('#auction-available').textContent='Saldo libre: '+fmt(Number(team.budget)-Number(team.reserved))+(a.top_club_id===team.club_id?' · Tu reserva en esta subasta: '+fmt(a.top_amount):'')+' · Cupos libres: '+Math.max(0,Number(team.limit)-Number(team.count));
     button.disabled=busy||phase(a)!=='live'||!v.feed.automatic_close_ready;
     $('#auction-bid-state').textContent=phase(a)==='live'?'':labels[phase(a)];
   }

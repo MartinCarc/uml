@@ -393,7 +393,7 @@
   U.squadTable = squadTable;
 
   // ---------------- JUGADOR ----------------
-  const PES_ABILITY_GROUPS = [
+  const PES_ABILITY_GROUPS = U.PES_ABILITY_GROUPS = [
     ['Técnica', ['Ataque', 'Defensa', 'Cabeceo', 'Precisión regate', 'Precisión pase corto', 'Velocidad pase corto', 'Precisión pase largo', 'Velocidad pase largo', 'Precisión disparo', 'Balón parado', 'Efecto', 'Control de balón', 'Portería']],
     ['Velocidad', ['Respuesta', 'Explosividad', 'Velocidad regate', 'Velocidad máxima']],
     ['Físico', ['Equilibrio', 'Resistencia', 'Potencia de disparo', 'Salto']],

@@ -1,0 +1,105 @@
+/* Últimos pases */
+.market-transfers { display:grid; gap:8px; }
+.transfer-card { border:1px solid var(--line); border-radius:11px; background:var(--card); }
+.transfer-card[open] { border-color:var(--muted2); }
+.transfer-summary {
+  display:grid; grid-template-columns:46px minmax(0,1fr) 46px 155px; align-items:center;
+  gap:12px; padding:10px 14px; cursor:pointer; list-style:none;
+}
+.transfer-summary::-webkit-details-marker { display:none; }
+.transfer-crest {
+  width:46px; height:46px; display:grid; place-items:center; border:1px solid var(--line2);
+  border-radius:10px; background:var(--bg); font-size:12px; font-weight:700; color:var(--navy);
+}
+.transfer-crest .crest { width:34px; height:34px; }
+.transfer-moves { display:grid; gap:4px; min-width:0; }
+.transfer-move {
+  display:flex; align-items:center; gap:8px; padding:3px 7px; background:var(--tint);
+  border-radius:5px; min-height:25px; font-size:.88rem; font-weight:700; overflow-wrap:anywhere;
+}
+.transfer-move.is-return { justify-content:flex-end; text-align:right; }
+.transfer-move.is-return .transfer-arrow { order:1; }
+.transfer-arrow, .transfer-chevron { flex:none; color:var(--navy); }
+.transfer-meta { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.transfer-card[open] .transfer-chevron { transform:rotate(180deg); }
+.transfer-detail { padding:10px 14px; border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; }
+.transfer-detail ul { margin:0; padding-left:20px; }
+.transfer-detail li + li { margin-top:4px; }
+.transfer-terms { margin-top:8px; padding:8px 10px; background:var(--tint); border-radius:7px; overflow-wrap:anywhere; }
+.transfer-terms div { white-space:pre-wrap; }
+
+/* Comparador del Option File */
+.of-compare-pickers { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:start; gap:12px; margin-bottom:14px; }
+.of-compare-player { margin:0; }
+.of-compare-player:first-child { grid-column:1; grid-row:1; }
+.of-compare-player:nth-child(2) { grid-column:3; grid-row:1; }
+#of-compare-swap { grid-column:2; grid-row:1; margin-top:34px; }
+.of-compare-search { display:flex; align-items:stretch; gap:6px; }
+.of-compare-search input { min-width:0; }
+.of-compare-choice:not(:empty), .of-compare-results:not(:empty) { margin-top:10px; }
+.of-compare-overall { display:grid; justify-items:center; gap:2px; }
+.of-compare-overall small { color:var(--muted); }
+.of-compare-results { display:grid; gap:4px; }
+.of-compare-results button { justify-content:space-between; text-align:left; }
+.of-compare-table table { table-layout:fixed; }
+.of-compare-table th, .of-compare-table td { text-align:center; overflow-wrap:anywhere; }
+.of-compare-table th:nth-child(2) { width:42%; }
+.of-compare-table th[scope="row"] { color:var(--text); background:transparent; font-size:.85rem; text-transform:none; letter-spacing:0; font-weight:600; }
+.of-compare-table .of-compare-group { color:var(--navy); text-align:left; }
+.of-compare-gap { margin-left:4px; font-size:.77rem; font-weight:750; white-space:nowrap; }
+.of-compare-gap.higher { color:var(--green); }
+.of-compare-gap.lower { color:var(--red); }
+
+/* Subastas */
+.auction-lots { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+.auction-lot + .auction-lot { border-top:1px solid var(--line); }
+.auction-lot-row {
+  display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,.75fr) minmax(0,.8fr) minmax(0,.76fr) auto;
+  align-items:center; gap:12px; padding:11px 14px; color:var(--text); overflow-wrap:anywhere;
+}
+.auction-lot:first-of-type .auction-lot-row { border-radius:11px 11px 0 0; }
+.auction-lot-row:hover { background:var(--bg); }
+.auction-lot-row[aria-expanded=true] { background:var(--tint); }
+.auction-lot-row[aria-expanded=true] .auction-lot-chevron { transform:rotate(180deg); }
+.auction-lot-row:focus-visible { outline-offset:-3px; }
+.auction-lot-player { display:flex; align-items:center; gap:8px; min-width:0; }
+.auction-lot-row small { display:block; margin-top:2px; font-size:.77rem; color:var(--muted); }
+.auction-lot-price strong { display:block; font-size:1.03rem; font-variant-numeric:tabular-nums; }
+.auction-lot-time .is-urgent { color:var(--amber); }
+.auction-expanded { padding:12px 14px; background:var(--bg); border-top:1px solid var(--line); }
+.auction-fold { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:16px; }
+.auction-fold .card { margin-bottom:8px; padding:12px; }
+.auction-fold .auction-terms { gap:8px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.auction-fold-history .auction-detail-tabs { margin-bottom:9px; }
+.auction-fold .auction-terms p { margin-bottom:5px; }
+.auction-bid-history { padding:0; margin:0; list-style:none; }
+.auction-bid-history li { display:flex; align-items:start; justify-content:space-between; gap:8px; padding:8px 0 8px 8px; border-bottom:1px solid var(--line); border-left:2px solid var(--line); }
+.auction-bid-history small { display:block; color:var(--muted); }
+.auction-bid-history .money { white-space:nowrap; }
+.auction-fold [hidden] { display:none; }
+
+.auction-bid-fields { display:grid; align-items:stretch; grid-template-columns:minmax(0,1fr) auto; gap:6px; }
+.auction-bid-fields input { min-width:0; }
+.auction-wallet { border-top:1px solid var(--line); margin-top:9px; padding-top:8px; }
+@media(max-width: 740px) {
+  .auction-fold { grid-template-columns:minmax(0,1fr); }
+  .transfer-summary { grid-template-columns:40px minmax(0,1fr) 40px; gap:6px; padding:9px; }
+  .transfer-crest { width:40px; height:40px; }
+  .transfer-meta { grid-column:2 / 4; justify-content:flex-end; }
+}
+@media(max-width: 560px) {
+  .of-compare-pickers { grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+  .of-compare-player:first-child { grid-column:1 / -1; }
+  .of-compare-player:nth-child(2) { grid-column:1 / -1; grid-row:3; }
+  #of-compare-swap { grid-column:2; grid-row:2; margin:0; }
+  .of-compare-table th, .of-compare-table td { padding:6px 2px; }
+  .of-compare-gap { margin-left:2px; }
+  .auction-lot-row { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:5px 7px; padding:9px; }
+  .auction-lot-leader { display:none; }
+  .auction-lot-time { grid-row:2; grid-column:2; }
+  .auction-lot-price small, .auction-lot-time small, .auction-lot-player .badge:not(.position) { display:none; }
+  .auction-bid-fields button { padding-inline:8px; }
+  .auction-lot-chevron { grid-column:3; grid-row:1; }
+  .auction-lot-player { grid-row:1 / 3; }
+  .auction-expanded { padding:9px; }
+}

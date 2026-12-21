@@ -15,20 +15,21 @@
   }
   const administratorButton=()=>isAdmin()?'<a class="btn" href="#/option-file/admin">Actualizar Option File</a>':'';
   U.register('option-file',async id=>{
-    const token=++sequence;
+    const token=++sequence, hash=location.hash;
     try {
       if(id==='admin'){adminGuard();return await adminPage(token);}
-      if(id && !/^\d+$/.test(id))throw new Error('Jugador inexistente.');
+      if(id && id!=='comparar' && !/^\d+$/.test(id))throw new Error('Jugador inexistente.');
       $('#app').innerHTML='<div class="loading">Cargando Option File…</div>';
-      await currentVersion(); if(token!==sequence)return;
+      const published=await currentVersion(); if(token!==sequence||location.hash!==hash)return;
+      if(id==='comparar')return comparator(published);
       if(id)return await detail(+id,token);
       const facets=version?await rpc('of_facets',{}):{teams:[]}; if(token!==sequence)return;
       teams=facets.teams||[];
-      $('#app').innerHTML=pageHead('Option File',version?`${esc(version.name)} · Actualizado ${U.datetime(version.activated_at)} · ${version.expected_count.toLocaleString('es-AR')} jugadores`:'Base de jugadores de PES 2013',administratorButton())+
+      $('#app').innerHTML=pageHead('Option File',version?`${esc(version.name)} · Actualizado ${U.datetime(version.activated_at)} · ${version.expected_count.toLocaleString('es-AR')} jugadores`:'Base de jugadores de PES 2013',`<a class="btn secondary" href="#/option-file/comparar">Comparar jugadores</a>${administratorButton()}`)+
         (!version?'<div class="card empty">Todavía no hay un Option File cargado. El administrador puede subir el CSV desde esta sección.</div>':`<div class="card"><form class="of-filters" id="of-search-form"><div class="field of-search"><label for="of-search">Buscar jugador o ID</label><input id="of-search" value="${esc(filters.search)}" placeholder="Nombre, apellido o ID"></div><div class="field"><label for="of-team">Equipo del EDIT</label><select id="of-team"><option value="">Todos</option>${teams.map(t=>opt(t||EMPTY_TEAM,t||'Sin equipo en EDIT',filters.team)).join('')}</select></div><div class="field"><label for="of-position">Posición natural o alternativa</label><select id="of-position"><option value="">Todas</option>${Object.keys(U.POS).map(p=>opt(p,p,filters.position)).join('')}</select></div><div class="field"><label for="of-age">Edad máxima</label>${U.numberInput({ id: 'of-age', min: '15', max: '65', value: filters.age })}</div><div class="field"><label for="of-overall">Media mínima</label>${U.numberInput({ id: 'of-overall', min: '0', max: '199', value: filters.overall })}</div><div class="field"><label for="of-sort">Ordenar</label><select id="of-sort">${[['name','Nombre'],['overall','Media'],['age','Edad']].map(([v,t])=>opt(v,t,filters.sort)).join('')}</select></div><button>Buscar</button></form></div><div class="card" id="of-results"></div>`);
       if(version){$('#of-search-form').onsubmit=e=>{e.preventDefault();readFilters();results();}; await results();}
     } catch(e) {
-      if(token!==sequence)return;
+      if(token!==sequence||location.hash!==hash)return;
       $('#app').innerHTML=pageHead('Option File')+`<div class="card"><p>${esc(errorText(e))}</p><p class="small muted">Si es la primera instalación, aplicá la migración de Option File en Supabase.</p></div>`;
     }
   });
@@ -64,6 +65,89 @@
         `<div class="of-pagination"><button class="secondary sm" id="of-prev" ${filters.page?'':'disabled'}>Anterior</button><span class="small">Página ${filters.page+1} de ${Math.max(1,Math.ceil(count/PAGE))}</span><button class="secondary sm" id="of-next" ${(filters.page+1)*PAGE<count?'':'disabled'}>Siguiente</button></div>`;
       $('#of-prev').onclick=()=>{filters.page--;results();};$('#of-next').onclick=()=>{filters.page++;results();};
     }catch(e){if(token===sequence&&document.contains(host))host.innerHTML=`<p class="alert warn">${esc(errorText(e))}</p>`;}
+  }
+  function comparator(published) {
+    const labels = ['Primer jugador', 'Segundo jugador'];
+    const selected = [null, null], requests = [0, 0];
+    const head = pageHead('Comparar jugadores', 'Elegí dos jugadores para comparar sus habilidades de PES 2013.',
+      '<a class="btn secondary" href="#/option-file">Volver al catálogo</a>');
+    $('#app').innerHTML = head + (published ? `<div class="of-compare-pickers">
+      ${labels.map((label, i) => `<section class="card of-compare-player" data-compare-player="${i}">
+        <form><label for="compare-search-${i}">${label}</label><div class="of-compare-search">
+        <input id="compare-search-${i}" type="search" maxlength="100" placeholder="Nombre o ID" required>
+        <button type="submit" class="secondary sm">Buscar</button></div></form>
+        <div class="of-compare-choice"></div><div class="of-compare-results" aria-live="polite"></div>
+      </section>`).join('')}
+      <button id="of-compare-swap" type="button" class="secondary" aria-label="Intercambiar jugadores" title="Intercambiar jugadores">⇄</button>
+      </div><div id="of-compare-stats"></div>` : '<div class="card empty">Todavía no hay un Option File publicado.</div>');
+    if (!published) return;
+    const cards = [...document.querySelectorAll('[data-compare-player]')];
+    const statsHost = $('#of-compare-stats');
+    const swap = $('#of-compare-swap');
+    const render = () => {
+      cards.forEach((card, i) => {
+        const p = selected[i], choice = card.querySelector('.of-compare-choice');
+        card.querySelectorAll('[data-compare-pes]').forEach(b => b.disabled = b.dataset.comparePes === String(selected[1-i]?.pes_id));
+        choice.innerHTML = p ? `<div class="row between"><div><a href="#/option-file/${p.pes_id}"><b>${U.playerLabel(p)}</b></a>
+          <div class="small muted">${esc(p.edit_team || 'Sin equipo en EDIT')} · ${positionBadge(p.position)} · ${p.age} años</div></div>
+          <div class="of-compare-overall">${rating(p.overall, true)}<small>Media</small></div></div>` : '';
+      });
+      swap.disabled = !selected.every(Boolean);
+      statsHost.innerHTML = swap.disabled ? '<div class="card empty">Elegí un jugador en cada buscador.</div>' : compareStats(selected);
+    };
+    const hash = location.hash;
+    cards.forEach((card, i) => {
+      const results = card.querySelector('.of-compare-results');
+      card.querySelector('form').onsubmit = async e => {
+        e.preventDefault();
+        const input = card.querySelector('input');
+        const search = input.value.trim(), token = ++requests[i];
+        results.textContent = 'Buscando…';
+        try {
+          if (!search) { results.textContent = 'Escribí un nombre o ID.'; return; }
+          let query = db().from('option_file_entries').select('*').eq('version_id', published.id);
+          if (/^\d+$/.test(search)) query = query.eq('pes_id', search);
+          else query = query.ilike('search_name', '%' + PES13.normalize(search).replace(/[\\%_]/g, '\\$&') + '%');
+          const rows = await q(query.order('name').order('pes_id').limit(12));
+          if (token !== requests[i] || !card.isConnected || location.hash !== hash) return;
+          results.innerHTML = rows.length ? rows.map(p => `<button type="button" class="secondary sm" data-compare-pes="${p.pes_id}" ${p.pes_id === selected[1-i]?.pes_id ? 'disabled' : ''}>
+            ${U.playerLabel(p)} <span class="small muted">${esc(p.edit_team || 'Sin equipo')} · ID ${p.pes_id}</span></button>`).join('') :
+            '<p class="small muted">No se encontraron jugadores.</p>';
+          results.querySelectorAll('button').forEach((button, index) => button.onclick = () => {
+            selected[i] = rows[index];
+            input.value = rows[index].name;
+            results.replaceChildren();
+            render();
+            input.focus();
+          });
+        } catch (e) {
+          if (token === requests[i] && card.isConnected) results.textContent = errorText(e);
+        }
+      };
+    });
+    swap.onclick = () => {
+      selected.reverse();
+      cards.forEach((card, i) => {
+        requests[i]++;
+        card.querySelector('input').value = selected[i].name;
+        card.querySelector('.of-compare-results').replaceChildren();
+      });
+      render();
+    };
+    render();
+  }
+  function compareStats(players) {
+    const stats = players.map(p => PES13.stats(p.data?.abilities || {}));
+    function value(number, other) {
+      if (number == null) return '<span class="muted">—</span>';
+      const gap = other == null ? 0 : number - other;
+      return `${rating(number, true)}${gap ? `<span class="of-compare-gap ${gap > 0 ? 'higher' : 'lower'}" aria-label="${gap > 0 ? 'Superior' : 'Inferior'} por ${Math.abs(gap)}">${gap > 0 ? '↑' : '↓'}${Math.abs(gap)}</span>` : ''}`;
+    }
+    return `<section class="card of-compare-table"><h2>Habilidades</h2><table>
+      <thead><tr><th scope="col">${esc(players[0].name)}</th><th scope="col">Atributo</th><th scope="col">${esc(players[1].name)}</th></tr></thead>
+      ${U.PES_ABILITY_GROUPS.map(([group, keys]) => `<tbody><tr><th class="of-compare-group" scope="rowgroup" colspan="3">${group}</th></tr>
+        ${keys.map(key => `<tr><td>${value(stats[0][key], stats[1][key])}</td><th scope="row">${key}</th><td>${value(stats[1][key], stats[0][key])}</td></tr>`).join('')}</tbody>`).join('')}
+      </table></section>`;
   }
   async function detail(id,token){
     if(!version)throw new Error('Todavía no hay un Option File cargado.');

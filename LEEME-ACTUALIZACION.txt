@@ -1,0 +1,21 @@
+Actualización UML · Últimos pases, cesiones, comparador y subastas
+
+1. En Supabase → SQL Editor, abrí una consulta nueva. Pegá el contenido de
+   supabase/migrations/20261221_loan_terms.sql y ejecutalo. La consulta agrega
+   el campo de condiciones de cesión y conserva las ofertas existentes.
+2. Copiá index.html, la carpeta js/ y la carpeta assets/ del ZIP a la raíz de
+   tu proyecto UML. Combiná las carpetas con las que ya existen y reemplazá
+   los archivos del mismo nombre. El ZIP incluye solo los archivos de esta
+   actualización. La carpeta supabase/ contiene la migración del paso anterior.
+3. Subí los archivos al repositorio conectado a Vercel. Al terminar el
+   despliegue, recargá la app.
+
+Dónde verlo
+- Mercado → Últimos pases. Tocá un pase para desplegar el detalle. La segunda
+  línea se alinea al escudo derecho y lleva su flecha después del jugador.
+- Mercado → Cedibles. El campo de condiciones es opcional. El otro DT puede
+  leerlo antes de aceptar. Las condiciones quedan en el detalle de la cesión.
+- Clubes y jugadores → Option File → Comparar jugadores. Buscá por nombre
+  o ID en cada campo. En móvil, las dos fichas se muestran una debajo de otra.
+- Mercado → Subastas. Tocá un lote para abrirlo en la misma lista. Las activas
+  muestran las últimas cinco pujas y las finalizadas muestran todas.
