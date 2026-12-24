@@ -1,19 +1,10 @@
-UML · Negociaciones, cláusulas, historial y comparador
+UML · Sorteos programados
 
-Este paquete se preparó para uml-pes-navy.vercel.app, sobre la versión que
-ya incluye cesiones de media temporada y de una temporada.
+1. En Supabase → SQL Editor, ejecutá 20261224_sorteos_programados.sql en una consulta nueva.
+2. En otra consulta ejecutá 20261224_sorteos_scheduler.sql. El resultado sorteos_automaticos_configurados debe ser true.
+3. Subí index.html y js/community.js a la rama main del repositorio, en sus rutas respectivas.
+4. En Vercel → Deployments, comprobá que el nuevo commit esté Ready y marcado como Production.
 
-1. En Supabase → SQL Editor, abrí una consulta nueva y ejecutá
-   supabase/migrations/20261223_market_and_player_history.sql.
-2. Copiá index.html, los archivos de js/ y el CSS de assets/ en las mismas
-   rutas de la raíz del repositorio UML. Conservá los demás archivos.
-3. Publicá los archivos en la rama del repositorio conectada a Vercel.
-   Cuando el despliegue termine, recargá UML.
-
-Con el mercado cerrado, una cláusula reserva el dinero y el cupo y deja
-el pase en espera. El pago al club y el cambio de plantel se hacen al
-reabrir el mercado. El importe pactado queda fijado al confirmar.
-
-El historial parte de los planteles, las copias de cierre y los pases
-ejecutados que ya figuran en UML. A partir de la actualización se registran
-las incorporaciones a planteles de temporadas activas.
+Los sorteos programados se procesan en el siguiente ciclo del planificador, que corre cada minuto.
+El sorteo requiere 18 premios y 18 equipos. Si no se puede completar, queda pendiente de revisión sin adjudicaciones ni cargos.
+En un premio de jugador a elección del DT, el administrador incorpora al jugador mediante el flujo habitual de plantel.

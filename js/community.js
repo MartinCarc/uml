@@ -164,7 +164,23 @@
  }
  function homeClocks(){document.querySelectorAll('[data-home-auction]').forEach(e=>{const seconds=Math.max(0,Math.ceil((new Date(e.dataset.homeAuction)-Date.now())/1000));e.textContent=seconds?'Restan '+Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min':'Plazo terminado';});}
  setInterval(()=>{if(liveHome())homeClocks();},1000);
- const prizeTitle=p=>!p?'Premio':p.kind==='money'?fmt(p.config.amount):p.kind==='gym'?`Gimnasio +${p.config.boost} · hasta ${p.config.max_age} años inclusive`:p.kind==='card'?`Tarjeta · ${p.config.mode==='fixed'?cardLabel(p.config.code):'a elección del DT'}`:`${p.config.player?.name||'Jugador'} · valor ${fmt(p.config.value)}`;
+ const gymPrize=p=>p?.kind==='gym';
+ const catalogPrize=p=>p?.kind==='player'&&!!p.config.player;
+ const manualPrize=p=>p?.kind==='player'&&!!p.config.description;
+ function prizeTitle(p){
+  if(!p)return 'Premio';
+  const c=p.config;
+  const name=gymPrize(p)?`Gimnasio +${c.boost??'—'} · hasta ${c.max_age??'—'} años inclusive`:
+   p.kind==='card'?`Tarjeta · ${c.mode==='fixed'?cardLabel(c.code):'a elección del DT'}`:
+   p.kind==='player'?(c.description||c.player?.name||'Jugador por elegir'):'';
+  return [name,c.amount!=null?fmt(c.amount):''].filter(Boolean).join(' + ')||'Dinero por definir';
+ }
+ function prizeLabel(p){
+  return catalogPrize(p)?prizePlayerButton(p)+' · Valor '+fmt(p.config.value)+
+   (p.config.amount!=null?' + '+fmt(p.config.amount):''):esc(prizeTitle(p));
+ }
+ const raffleStatus=r=>r.status==='drawn'?'Realizado · '+date(r.drawn_at):
+  r.schedule_failed_at?'Requiere revisión':r.scheduled_at?'Programado · '+date(r.scheduled_at)+' (Argentina)':'En preparación';
  function prizePlayerButton(prize, player=prize.config.player){
   return `<button type="button" class="player-profile-link" data-prize-player="${esc(prize.id)}">${U.playerLabel(player)}</button>`;
  }
@@ -192,49 +208,160 @@
  async function saveForm(e,fn,args,done){e.preventDefault();const b=e.submitter;b.disabled=true;try{await rpc(fn,args(U.numericFormData(e.target)));closeModal();toast('Guardado','ok');await done();}catch(x){err(x);if(document.contains(b))b.disabled=false;}}
  U.register('sorteos',async()=>{
   const f=await pageFeed('Sorteos');if(!f)return;const raffles=f.raffles.filter(r=>r.season_id===S.sid);
-  $('#app').innerHTML=U.pageHead('Sorteos',esc(S.season.name),`${S.myClub?`<a class="btn secondary" href="${link('premios')}">Mis premios</a>`:''}${editable()?'<button id="raffle-new">Nuevo sorteo</button>':''}`)+empty('Participan todos los equipos de la temporada. Cada equipo gana como máximo un premio por sorteo.')+raffles.map(r=>`<div class="card"><div class="row between"><h3>${esc(r.name)}</h3><span class="badge">${r.status==='drawn'?'Realizado · '+date(r.drawn_at):'En preparación'}</span></div>${r.status==='drawn'?`<p class="small muted">${r.participants.length} equipos participaron · sin repetición de ganadores</p>`:''}<div class="table-wrap"><table><thead><tr><th>Premio</th><th>Ganador</th></tr></thead><tbody>${f.prizes.filter(p=>p.raffle_id===r.id).map(p=>{const a=f.awards.find(a=>a.prize_id===p.id);return `<tr><td>${p.kind==='player'?prizePlayerButton(p)+'<br>Valor: '+fmt(p.config.value):esc(prizeTitle(p))}</td><td>${a?U.clubLabel(a.club_id):'Pendiente de sorteo'}</td></tr>`;}).join('')}</tbody></table></div>${editable()&&r.status==='draft'?`<div class="row mt"><button class="secondary sm" data-raffle-edit="${r.id}">Editar premios</button><button class="sm" data-raffle-draw="${r.id}">Revisar y sortear</button></div>`:''}</div>`).join('')+(raffles.length?'':empty('Todavía no hay sorteos.'));
+  $('#app').innerHTML=U.pageHead('Sorteos',esc(S.season.name),`${S.myClub?`<a class="btn secondary" href="${link('premios')}">Mis premios</a>`:''}${editable()?'<button id="raffle-new">Nuevo sorteo</button>':''}`)+empty('Participan todos los equipos de la temporada. Cada equipo gana como máximo un premio por sorteo.')+raffles.map(r=>`<div class="card"><div class="row between"><h3>${esc(r.name)}</h3><span class="badge">${raffleStatus(r)}</span></div>${r.status==='drawn'?`<p class="small muted">${r.participants.length} equipos participaron · sin repetición de ganadores</p>`:r.schedule_failed_at&&editable()?'<p class="alert warn">El sorteo automático se detuvo. Revisá los premios y la disponibilidad antes de reprogramarlo o ejecutarlo manualmente.</p>':''}<div class="table-wrap"><table><thead><tr><th>Premio</th><th>Ganador</th></tr></thead><tbody>${f.prizes.filter(p=>p.raffle_id===r.id).sort((a,b)=>a.sort_order-b.sort_order).map(p=>{const a=f.awards.find(a=>a.prize_id===p.id);return `<tr><td>${prizeLabel(p)}${a&&manualPrize(p)?'<br><small>Entrega manual del jugador</small>':''}</td><td>${a?U.clubLabel(a.club_id):'Pendiente de sorteo'}</td></tr>`;}).join('')}</tbody></table></div>${editable()&&r.status==='draft'?`<div class="row mt"><button class="secondary sm" data-raffle-edit="${r.id}">Editar sorteo</button>${!r.scheduled_at||r.schedule_failed_at?`<button class="sm" data-raffle-draw="${r.id}">Revisar y sortear</button>`: ''}</div>`:''}</div>`).join('')+(raffles.length?'':empty('Todavía no hay sorteos.'));
   bindPrizePlayers($('#app'),f);
   if($('#raffle-new'))$('#raffle-new').onclick=()=>raffleEditor();
   document.querySelectorAll('[data-raffle-edit]').forEach(b=>b.onclick=()=>raffleEditor(f.raffles.find(r=>r.id===b.dataset.raffleEdit),f.prizes.filter(p=>p.raffle_id===b.dataset.raffleEdit)));
   document.querySelectorAll('[data-raffle-draw]').forEach(b=>b.onclick=()=>reviewDraw(b.dataset.raffleDraw));
  });
- let draft=[];
+ const raffleSlotCount=18;
+ const raffleTypes=[
+  ['', 'Elegí un tipo'],['player','Jugador'],['gym','Gimnasio'],['money','Dinero'],
+  ['player-money','Jugador + dinero'],['gym-money','Gimnasio + dinero'],['card','Tarjeta especial']
+ ];
+ let draft=[], prizeIndex=0;
  function raffleEditor(r=null,prizes=[]){
-  draft=prizes.map(p=>({kind:p.kind,config:{...p.config}}));
-  modal(`<h2>${r?'Editar':'Nuevo'} sorteo</h2><form id="raffle-form"><div class="field"><label>Nombre del sorteo</label><input id="raffle-name" value="${esc(r?.name||'')}" maxlength="160" required></div><div id="raffle-prizes"></div><div class="row mb"><button type="button" class="secondary sm" id="raffle-add">Agregar premio</button></div><p class="small muted">Cada fila es un premio independiente. Como máximo ${S.seasonTeams.length} premios, uno por equipo ganador.</p><button>Guardar sorteo</button></form>`,true);
-  $('#raffle-add').onclick=()=>{readPrizeRows();if(draft.length>=S.seasonTeams.length)return toast('Ya alcanzaste el número de equipos.','error');draft.push({kind:'money',config:{}});renderPrizeRows();};
-  $('#raffle-form').onsubmit=e=>{e.preventDefault();readPrizeRows();saveForm(e,'raffle_save',()=>({p_season:S.sid,p_name:$('#raffle-name').value,p_prizes:draft.map(p=>({kind:p.kind,config:p.config})),p_id:r?.id||null}),U.route);};renderPrizeRows();
+  draft=Array.from({length:raffleSlotCount},()=>({kind:'',config:{}}));
+  prizes.forEach(p=>{draft[p.sort_order-1]={kind:p.kind,config:{...p.config}};});
+  prizeIndex=0;
+  const scheduled=r?.scheduled_at;
+  const local=scheduled?new Intl.DateTimeFormat('sv-SE',{
+   timeZone:'America/Argentina/Buenos_Aires',dateStyle:'short',timeStyle:'short'
+  }).format(new Date(scheduled)).replace(' ','T'):'';
+  modal(`<h2>${r?'Editar':'Nuevo'} sorteo</h2>
+   <form id="raffle-form"><div class="team-overview"><div>
+    <div class="field"><label for="raffle-name">Nombre del sorteo</label><input id="raffle-name" value="${esc(r?.name||'')}" maxlength="160" required></div>
+    <section class="card"><h3>Ejecución</h3><div class="field"><label for="raffle-execution">Modalidad</label>
+     <select id="raffle-execution">${U.opt('manual','Manual',scheduled?'':'manual')}${U.opt('scheduled','Programar',scheduled?'scheduled':'')}</select></div>
+     <div class="field" id="raffle-schedule"><label for="raffle-time">Fecha y hora de Argentina</label>
+      <input id="raffle-time" type="datetime-local" value="${esc(local)}"></div>
+    </section>
+    <section class="card"><div class="row between"><h3>Premios</h3><span class="small muted" id="raffle-prize-count"></span></div>
+     <div class="field"><label for="raffle-prize-slot">Premio a editar</label>
+      <select id="raffle-prize-slot">${draft.map((_,i)=>U.opt(i,`Premio ${i+1}`,prizeIndex)).join('')}</select></div>
+     <div id="raffle-prizes"></div>
+    </section>
+    <div class="row"><button id="raffle-save-button">Guardar borrador</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div>
+    </div><aside class="card tint"><h3>Vista previa</h3><p id="raffle-time-preview" class="small muted"></p>
+     <p id="raffle-prize-preview" aria-live="polite"></p></aside></div>
+   </form>`,true);
+  const execution=$('#raffle-execution'), time=$('#raffle-time');
+  const updateSchedule=()=>{
+   const schedule=execution.value==='scheduled';
+   $('#raffle-schedule').hidden=!schedule;
+   time.disabled=!schedule;
+   time.required=schedule;
+   $('#raffle-save-button').textContent=schedule?'Programar sorteo':'Guardar borrador';
+   $('#raffle-time-preview').textContent=schedule?(time.value?date(time.value+':00-03:00')+' (Argentina)':'Elegí fecha y hora'):'Ejecución manual';
+  };
+  execution.onchange=updateSchedule;
+  time.oninput=updateSchedule;
+  $('#raffle-prize-slot').onchange=e=>{
+   readPrizeRows();
+   prizeIndex=Number(e.target.value);
+   $('.raffle-picker')?.remove();
+   renderPrizeRows();
+  };
+  $('#raffle-form').onsubmit=e=>{
+   e.preventDefault();
+   readPrizeRows();
+   const scheduledAt=execution.value==='scheduled'?new Date(time.value+':00-03:00').toISOString():null;
+   saveForm(e,'raffle_configure',()=>({
+    p_season:S.sid,p_name:$('#raffle-name').value,p_prizes:draft.map(p=>p.kind?p:null),
+    p_id:r?.id||null,p_scheduled_at:scheduledAt
+   }),U.route);
+  };
+  updateSchedule();
+  renderPrizeRows();
  }
- function readPrizeRows(){document.querySelectorAll('[data-prize-index]').forEach(row=>{const i=+row.dataset.prizeIndex,p=draft[i];const v=name=>row.querySelector(`[name=${name}]`)?.value;
+ function readPrizeRows(){
+  const row=$('#raffle-prizes [data-prize-index]');
+  if (!row) return;
+  const p=draft[prizeIndex];
+  const v=name=>row.querySelector(`[name=${name}]`)?.value;
   const numeric=name=>{const value=U.numberValue(row.querySelector(`[name=${name}]`));return value===''?null:Number(value);};
-  if(p.kind==='money')p.config={amount:numeric('amount')};
-  if(p.kind==='gym')p.config={max_age:numeric('age'),boost:numeric('boost')};
+  if(p.kind==='gym')Object.assign(p.config,{max_age:numeric('age'),boost:numeric('boost')});
   if(p.kind==='card')p.config={mode:v('mode'),code:v('card')||null};
-  if(p.kind==='player')p.config={...p.config,value:numeric('value')};
- });}
+  if(p.kind==='player'){
+   if (Object.hasOwn(p.config,'description')) p.config.description=v('description');
+   else p.config.value=numeric('value');
+  }
+  if(row.querySelector('[name=amount]'))p.config.amount=numeric('amount');
+ }
  function renderPrizeRows(){
-  $('#raffle-prizes').innerHTML=draft.map((p,i)=>`<div class="card tint" data-prize-index="${i}"><div class="row between mb"><b>Premio ${i+1}</b><button type="button" class="xs danger" data-prize-remove="${i}">Quitar</button></div><div class="field"><label>Tipo de premio</label><select data-prize-kind="${i}">${[['money','Dinero'],['player','Jugador'],['gym','Gimnasio'],['card','Tarjeta especial']].map(([k,l])=>U.opt(k,l,p.kind)).join('')}</select></div>${p.kind==='money'?`<div class="field"><label>Monto (sale de UML Bank)</label>${U.numberInput({ name: 'amount', min: '1', max: '1000000000000', step: '1', required: true, value: p.config.amount??'' })}</div>`:p.kind==='gym'?`<div class="fields"><div><label>Edad máxima inclusive</label>${U.numberInput({ name: 'age', min: '15', max: '65', step: '1', required: true, value: p.config.max_age??'' })}</div><div><label>Aumento en todas las habilidades</label>${U.numberInput({ name: 'boost', min: '1', max: '99', step: '1', required: true, value: p.config.boost??'', placeholder: '3' })}</div></div>`:p.kind==='card'?`<div class="field"><label>Quién elige la tarjeta</label><select name="mode" data-prize-mode="${i}">${U.opt('fixed','La define el administrador',p.config.mode||'fixed')}${U.opt('choice','La elige el DT ganador',p.config.mode)}</select></div>${p.config.mode!=='choice'?`<div class="field"><label>Tarjeta</label><select name="card">${cardOptions(p.config.code)}</select></div>`:''}`:`<p>${p.config.player?U.playerLabel(p.config.player):'Jugador no seleccionado'}</p><button class="sm secondary" type="button" data-prize-pick="${i}">Elegir del Option File</button><div class="field mt"><label>Valor inicial (referencia Transfermarkt)</label>${U.numberInput({ name: 'value', min: '0', max: '1000000000000', step: '1', required: true, value: p.config.value??'' })}</div>`}</div>`).join('')||empty('Agregá al menos un premio.');
-  document.querySelectorAll('[data-prize-kind]').forEach(s=>s.onchange=()=>{readPrizeRows();draft[+s.dataset.prizeKind]={kind:s.value,config:{}};renderPrizeRows();});
-  document.querySelectorAll('[data-prize-mode]').forEach(s=>s.onchange=()=>{readPrizeRows();renderPrizeRows();});
-  document.querySelectorAll('[data-prize-remove]').forEach(b=>b.onclick=()=>{readPrizeRows();draft.splice(+b.dataset.prizeRemove,1);renderPrizeRows();});
-  document.querySelectorAll('[data-prize-pick]').forEach(b=>b.onclick=()=>{readPrizeRows();pickPlayer(+b.dataset.prizePick);});
+  const p=draft[prizeIndex], manual=Object.hasOwn(p.config,'description');
+  const money=p.kind==='money'||Object.hasOwn(p.config,'amount');
+  const type=money&&['gym','player'].includes(p.kind)?p.kind+'-money':p.kind;
+  const amount=money?`<div class="field"><label for="raffle-amount">Monto (sale del UML Bank)</label>${U.numberInput({id:'raffle-amount',name:'amount',min:1,max:1000000000000,step:1,required:true,value:p.config.amount??''})}</div>`:'';
+  const playerFields=`<div class="field"><label for="raffle-player-source">Selección del jugador</label>
+   <select id="raffle-player-source">${U.opt('catalog','Jugador específico del OF',manual?'':'catalog')}${U.opt('manual','A elección del DT',manual?'manual':'')}</select></div>
+   ${manual?`<div class="field"><label for="raffle-description">Descripción del premio</label>
+    <input id="raffle-description" name="description" maxlength="160" required placeholder="Ej. Jugador de la Premier League" value="${esc(p.config.description)}">
+    <p class="help">El DT ganador elige al jugador. El administrador lo agrega manualmente al plantel.</p></div>`:
+    `<p>${p.config.player?U.playerLabel(p.config.player):'Jugador no seleccionado'}</p>
+    <button type="button" class="sm secondary" data-prize-pick>Elegir del Option File</button>
+    <div class="field mt"><label for="raffle-value">Valor inicial (referencia Transfermarkt)</label>
+    ${U.numberInput({id:'raffle-value',name:'value',min:0,max:1000000000000,step:1,required:true,value:p.config.value??''})}</div>`}`;
+  const gymFields=`<div class="fields"><div class="field"><label for="raffle-max-age">Edad máxima inclusive</label>${U.numberInput({id:'raffle-max-age',name:'age',min:15,max:65,step:1,required:true,value:p.config.max_age??''})}</div>
+   <div class="field"><label for="raffle-boost">Aumento en habilidades</label>${U.numberInput({id:'raffle-boost',name:'boost',min:1,max:99,step:1,required:true,value:p.config.boost??''})}</div></div>`;
+  const cardFields=`<div class="field"><label for="raffle-card-mode">Quién elige la tarjeta</label><select id="raffle-card-mode" name="mode">${U.opt('fixed','La define el administrador',p.config.mode||'fixed')}${U.opt('choice','La elige el DT ganador',p.config.mode)}</select></div>
+   ${p.config.mode!=='choice'?`<div class="field"><label for="raffle-card">Tarjeta</label><select id="raffle-card" name="card">${cardOptions(p.config.code)}</select></div>`:''}`;
+  $('#raffle-prizes').innerHTML=`<div class="card tint" data-prize-index="${prizeIndex}">
+   <div class="field"><label for="raffle-type">Tipo de premio</label><select id="raffle-type">${raffleTypes.map(([key,label])=>U.opt(key,label,type)).join('')}</select></div>
+   ${p.kind==='player'?playerFields:p.kind==='gym'?gymFields:p.kind==='card'?cardFields:''}
+   ${amount}${type.endsWith('-money')?'<p class="help">El mismo club recibe los dos componentes. Cuentan como un solo premio.</p>':''}</div>`;
+  const updatePreview=()=>{
+   $('#raffle-prize-count').textContent=`${draft.filter(prize=>prize.kind).length} de ${raffleSlotCount} con tipo elegido`;
+   $('#raffle-prize-preview').textContent=p.kind?prizeTitle(p):'Premio por configurar';
+  };
+  $('#raffle-prizes').oninput=()=>{readPrizeRows();updatePreview();};
+  $('#raffle-type').onchange=e=>{
+   const [kind,extra]=e.target.value.split('-');
+   $('.raffle-picker')?.remove();
+   if(p.kind!==kind)p.config={};
+   p.kind=kind;
+   if(extra==='money'||kind==='money')p.config.amount??=null;
+   else delete p.config.amount;
+   renderPrizeRows();
+  };
+  const source=$('#raffle-player-source');
+  if(source)source.onchange=()=>{
+   $('.raffle-picker')?.remove();
+   if(source.value==='manual'){
+    delete p.config.value;
+    delete p.config.player;
+    delete p.config.pes_id;
+    p.config.description='';
+   }else delete p.config.description;
+   renderPrizeRows();
+  };
+  const mode=$('#raffle-card-mode');
+  if(mode)mode.onchange=()=>renderPrizeRows();
+  const pick=$('#raffle-prizes [data-prize-pick]');
+  if(pick)pick.onclick=()=>{
+   readPrizeRows();
+   $('.raffle-picker')?.remove();
+   pickPlayer(prizeIndex);
+  };
+  updatePreview();
  }
  async function pickPlayer(index){
   const host=document.createElement('div');host.className='raffle-picker card';host.innerHTML='<h3>Buscar en Option File</h3><div id="raffle-search" class="row"><input name="search" placeholder="Nombre o ID"><button type="button" id="rp-search">Buscar</button><button type="button" id="raffle-search-close" class="secondary">Cerrar buscador</button></div><div id="raffle-search-results"></div>';
   $('#raffle-prizes').before(host);$('#raffle-search-close').onclick=()=>host.remove();
   let page=0;async function search(){try{const r=await rpc('auction_candidates',{p_search:host.querySelector('input').value.trim(),p_team:'',p_page:page});host.querySelector('#raffle-search-results').innerHTML=r.players.map(p=>`<div class="list-item"><span>${U.playerLabel(p)} ${U.positionBadge(p.position)} ${U.rating(p.overall,true)}${p.unavailable?'<br>'+esc(p.unavailable):''}</span><button type="button" class="sm" data-raffle-pick="${p.pes_id}" ${p.unavailable?'disabled':''}>Elegir</button></div>`).join('')+`<div class="row mt"><button type="button" id="rp-prev" ${page?'':'disabled'}>Anterior</button><button type="button" id="rp-next" ${r.players.length===20?'':'disabled'}>Siguiente</button></div>`;
+   if(!host.isConnected)return;
    host.querySelectorAll('[data-raffle-pick]').forEach(b=>b.onclick=()=>{const p=r.players.find(p=>p.pes_id===+b.dataset.rafflePick);draft[index].config={...draft[index].config,pes_id:p.pes_id,player:p};host.remove();renderPrizeRows();});host.querySelector('#rp-prev').onclick=()=>{page--;search();};host.querySelector('#rp-next').onclick=()=>{page++;search();};}catch(e){err(e);}}
   host.querySelector('#rp-search').onclick=()=>{page=0;search();};host.querySelector('input').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();page=0;search();}};await search();
  }
  async function reviewDraw(id){
   try{const f=await feed(),r=f.raffles.find(r=>r.id===id),prizes=f.prizes.filter(p=>p.raffle_id===id);const counts=await Promise.all(S.seasonTeams.map(async t=>({t,n:await rpc('squad_count',{p_club:t.club_id,p_season:S.sid})})));const full=counts.filter(x=>x.n>=U.cfg().squad_limit);
-   modal(`<h2>Revisar sorteo: ${esc(r.name)}</h2><p>${S.seasonTeams.length} equipos participan. ${prizes.length} premios, sin repetir ganadores.</p><ul>${prizes.map(p=>'<li>'+esc(prizeTitle(p))+'</li>').join('')}</ul>${prizes.some(p=>p.kind==='player')?`<div class="alert info">${full.length?'Sin cupo: '+full.map(x=>esc(U.club(x.t.club_id)?.name)).join(', ')+'. ':''}Los jugadores esperan en reserva hasta que haya mercado abierto y cupo.</div>`:''}<p>El dinero se debita del UML Bank al ejecutar. La adjudicación es definitiva.</p><button id="raffle-confirm">Ejecutar sorteo</button>`);
+   modal(`<h2>Revisar sorteo: ${esc(r.name)}</h2><p>${S.seasonTeams.length} equipos participan. ${prizes.length} premios, sin repetir ganadores.</p><ul>${prizes.map(p=>'<li>'+esc(prizeTitle(p))+'</li>').join('')}</ul>${prizes.some(catalogPrize)?`<div class="alert info">${full.length?'Sin cupo: '+full.map(x=>esc(U.club(x.t.club_id)?.name)).join(', ')+'. ':''}Los jugadores esperan en reserva hasta que haya mercado abierto y cupo.</div>`:''}<p>El dinero se debita del UML Bank al ejecutar. La adjudicación es definitiva.</p><button id="raffle-confirm">Ejecutar sorteo</button>`);
    $('#raffle-confirm').onclick=async e=>{e.target.disabled=true;try{await rpc('raffle_draw',{p_id:id});closeModal();toast('Sorteo realizado','ok');await U.refresh();}catch(x){err(x);if(document.contains(e.target))e.target.disabled=false;}};
   }catch(e){err(e);}
  }
  U.renderMyPrizes=async(host)=>{
   const f=await pageFeed('Mis premios',host);if(!f)return;const mine=f.awards.filter(a=>a.club_id===S.myClub);
-  host.innerHTML=U.pageHead('Mis premios',esc(U.club(S.myClub)?.name||'Ingresá como DT'),`<a class="btn secondary" href="${link('sorteos')}">Ver sorteos</a>`)+mine.map(a=>{const p=f.prizes.find(p=>p.id===a.prize_id),r=f.raffles.find(r=>r.id===a.raffle_id),res=f.reserves.find(r=>r.award_id===a.id);return `<div class="card"><h3>${p?.kind==='player'?prizePlayerButton(p,U.player(a.player_id)||p.config.player)+' · '+fmt(p.config.value):esc(prizeTitle(p))}</h3><p class="small muted">${esc(r?.name||'Sorteo')} · ${date(a.created_at)}</p>${res?`<p>${res.status==='pending'?'Reserva pendiente: se incorpora al abrir el mercado cuando haya cupo.':'Jugador incorporado al plantel.'}</p>`:a.used_at?`<p>Utilizado: ${date(a.used_at)} · ${U.playerLabel(U.player(a.used_player_id)||{name:a.used_player_name||'Jugador',pes_id:a.used_player_pes_id})}${a.chosen_card?' · '+esc(cardLabel(a.chosen_card)):''}</p>`:p?.kind==='money'?'<p>Dinero acreditado al ganar.</p>':S.user&&S.myClub&&S.season.status!=='closed'&&!S.season.historical?`<button class="sm" data-prize-use="${a.id}">Usar premio</button>`:''}</div>`;}).join('')+(mine.length?'':empty('No tenés premios para mostrar.'));
+  host.innerHTML=U.pageHead('Mis premios',esc(U.club(S.myClub)?.name||'Ingresá como DT'),`<a class="btn secondary" href="${link('sorteos')}">Ver sorteos</a>`)+mine.map(a=>{const p=f.prizes.find(p=>p.id===a.prize_id),r=f.raffles.find(r=>r.id===a.raffle_id),res=f.reserves.find(r=>r.award_id===a.id);return `<div class="card"><h3>${prizeLabel(p)}</h3><p class="small muted">${esc(r?.name||'Sorteo')} · ${date(a.created_at)}</p>${p?.config.amount!=null?'<p>Dinero acreditado al ganar.</p>':''}${manualPrize(p)?'<p>Elegí un jugador según la descripción y avisale al administrador para incorporarlo a tu plantel.</p>':res?`<p>${res.status==='pending'?'Reserva pendiente: se incorpora al abrir el mercado cuando haya cupo.':'Jugador incorporado al plantel.'}</p>`:a.used_at?`<p>Utilizado: ${date(a.used_at)} · ${U.playerLabel(U.player(a.used_player_id)||{name:a.used_player_name||'Jugador',pes_id:a.used_player_pes_id})}${a.chosen_card?' · '+esc(cardLabel(a.chosen_card)):''}</p>`:p?.kind==='money'?'':S.user&&S.myClub&&S.season.status!=='closed'&&!S.season.historical?`<button class="sm" data-prize-use="${a.id}">Usar premio</button>`:''}</div>`;}).join('')+(mine.length?'':empty('No tenés premios para mostrar.'));
   bindPrizePlayers(host,f);
   host.querySelectorAll('[data-prize-use]').forEach(b=>b.onclick=()=>{const award=mine.find(a=>a.id===b.dataset.prizeUse);usePrize(award,f.prizes.find(p=>p.id===award.prize_id));});
  };
