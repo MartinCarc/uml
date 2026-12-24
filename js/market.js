@@ -9,6 +9,12 @@
 
   // ---------------- MERCADO ----------------
   let mTab = 'transferibles', negotiationView = null;
+  const historyPageSize = 15;
+  const closedOffers = ['executed','rejected','cancelled','countered'];
+  const historyPages = {transfers: 0, negotiations: 0};
+  let historyContext, marketVersion = 0;
+  const clubOffers = (query, cid) => query.or(`buyer_club_id.eq.${cid},seller_club_id.eq.${cid}`);
+  const involvesClub = (offer, cid) => offer.buyer_club_id === cid || offer.seller_club_id === cid;
   const marketFilters = new Map();
   const searchKey = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es');
   A.myNegotiations = () => { mTab='ofertas'; negotiationView='reply';const hash=`#/s/${S.sid}/mercado`;if(location.hash===hash)U.route();else location.hash=hash; };
@@ -21,15 +27,34 @@
     if (restoreFocus && mTab === key && document.activeElement === document.body) $('.market-sections [aria-pressed="true"]')?.focus();
   };
   register('mercado', async (view, offerId) => {
+    const version = ++marketVersion;
     const target = view==='oferta' && /^[a-f0-9-]{36}$/i.test(offerId || '') ? offerId : null;
     if (target) mTab='ofertas';
-    if (mTab==='ofertas') {
-      const opening = location.hash;
-      const result = await sb().from('offers').select('*').eq('season_id',S.sid).order('created_at',{ascending:false});
-      if (opening!==location.hash) return;
-      if (!result.error) S.offers=result.data || [];
-    }
     const my = S.myClub; const s = S.season; const routeHash=location.hash; const tab = mTab;
+    const sid = S.sid, context = `${sid}/${my}`;
+    if (context !== historyContext) {
+      historyContext = context;
+      historyPages.transfers = historyPages.negotiations = 0;
+    }
+    const current = () => version === marketVersion && routeHash === location.hash && mTab === tab;
+    let historyData, activeOffers;
+    if (tab==='historial') {
+      historyData = await loadMarketHistory('transfers', sid, my);
+    } else if (tab==='ofertas' && my) {
+      const [active, history] = await Promise.all([
+        clubOffers(sb().from('offers').select('*').eq('season_id',sid).in('status',['pending','accepted']),my)
+          .order('created_at',{ascending:false}).order('id',{ascending:false}),
+        loadMarketHistory('negotiations', sid, my, target)
+      ]);
+      if (!current()) return;
+      activeOffers = active.error
+        ? S.offers.filter(o => involvesClub(o,my) && ['pending','accepted'].includes(o.status))
+        : active.data || [];
+      if (!active.error) S.offers = S.offers.filter(o => !involvesClub(o,my) || closedOffers.includes(o.status)).concat(activeOffers);
+      historyData = history;
+    }
+    if (!current()) return;
+    if (historyData && !historyData.error) historyPages[tab==='historial' ? 'transfers' : 'negotiations'] = historyData.page;
     const catalogTabs = [['transferibles', 'Transferibles'], ['cedibles', 'Cedibles'], ['libres', 'Agentes libres']];
     const trackingTabs = [['ofertas', `Mis negociaciones${my ? pendingCount() : ''}`], ['espera', `Lista de espera (${S.queue.length})`], ['historial', 'Últimos pases']];
     const head = pageHead('Mercado de pases', esc(s.name), `<span class="badge ${s.market_open ? 'green' : 'red'}" style="font-size:13px;padding:6px 12px">${s.market_open ? 'Mercado abierto' : 'Mercado cerrado'}</span>`) +
@@ -44,17 +69,18 @@
     } else if (tab === 'libres') {
       let auctionPlayers=[];
       try { const result=await sb().from('auctions').select('player_id,pes_id').eq('status','open'); if(!result.error) auctionPlayers=result.data||[]; } catch (_) {}
-      if(location.hash!==routeHash || mTab!==tab)return;
+      if(!current())return;
       body = `<p class="muted small">Los agentes libres se fichan sin costo. ${s.market_open ? '' : 'Con el mercado cerrado, el fichaje queda en lista de espera.'}</p>`;
       catalog = { list: S.players.filter(p => !p.club_id), empty: 'No hay agentes libres.',
         actions: p => my ? (auctionPlayers.some(a=>a.player_id===p.id || (p.option_file_id && Number(a.pes_id)===Number(p.option_file_id))) ? '<span class="badge">En subasta</span>' : p.pending_club_id ? '<span class="badge">Incorporación pendiente</span>' : S.queue.some(q => q.player_id === p.id) ? '<span class="badge">En espera</span>' : `<button class="sm" onclick="A.sign('${p.id}')">Fichar</button>`) : '' };
-    } else if (tab === 'ofertas') body = offersPanel(target);
+    } else if (tab === 'ofertas') body = offersPanel(target, activeOffers || [], historyData);
     else if (tab === 'espera') {
       body = S.queue.length ? `<table><thead><tr><th>Tipo</th><th>Detalle</th><th>Equipo</th><th>Desde</th></tr></thead><tbody>${S.queue.map((q) => { const o = q.kind === 'offer' ? S.offers.find((x) => x.id === q.ref_id) : null; return `<tr><td><span class="badge">${{ offer: o?.is_release_clause ? 'Cláusula' : o?.is_loan ? 'Cesión' : 'Pase', free_sign: 'Fichaje libre', release: 'Liberación', auction: 'Subasta', raffle: 'Sorteo', training: 'Gimnasio' }[q.kind]}</span></td><td>${o ? offerSummary(o) : U.playerLabel(player(q.player_id))}</td><td>${q.club_id ? clubLabel(q.club_id) : ''}</td><td class="muted small">${date(q.created_at)}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No hay operaciones esperando el próximo mercado.</div>';
     } else {
-      const hist = S.offers.filter(o => o.status === 'executed')
-        .sort((a, b) => new Date(b.executed_at || b.created_at) - new Date(a.executed_at || a.created_at)).slice(0, 40);
-      body = hist.length ? `<div class="market-transfers">${hist.map(transferCard).join('')}</div>` : '<div class="empty">Todavía no hubo pases.</div>';
+      const hist = historyData.items;
+      body = hist.length ? `<div class="market-transfers">${hist.map(transferCard).join('')}</div>` :
+        historyData.error ? '' : '<div class="empty">Todavía no hubo pases.</div>';
+      body += historyNavigation('transfers', historyData);
     }
     const group = (label, items) => `<div><div class="kicker">${label}</div><div class="tabs">${items.map(([key, text]) => `<button type="button" class="${key === tab ? 'active' : ''}" aria-pressed="${key === tab}" onclick="A.mTab('${key}',this)">${text}</button>`).join('')}</div></div>`;
     $('#app').innerHTML = head + `<div id="market-bank-notice"></div><nav class="market-sections" aria-label="Secciones del mercado">${group('Buscar jugadores', catalogTabs)}${group('Seguimiento', trackingTabs)}</nav>
@@ -62,6 +88,7 @@
       ${catalog ? body + marketFilterFields(catalog.price) : ['historial','ofertas'].includes(tab) ? body : `<div class="table-wrap">${body}</div>`}</section>`;
     if (catalog) bindMarketFilters(catalog, tab);
     if (tab==='historial') mountTransferReactions($('#app'));
+    if (historyData) bindHistoryNavigation();
     if (tab==='ofertas') {
       const tabs=[...document.querySelectorAll('[data-neg-view]')];
       tabs.forEach(button=>button.onclick=()=>{
@@ -73,6 +100,77 @@
     }
     U.mountBankMarketNotice($('#market-bank-notice'));
   });
+  async function loadMarketHistory(key, sid, cid, target) {
+    const transfers = key === 'transfers';
+    const query = (columns, options) => {
+      const season = sb().from('offers').select(columns, options).eq('season_id', sid);
+      return transfers ? season.eq('status','executed') : clubOffers(season.in('status',closedOffers),cid);
+    };
+    let page = historyPages[key];
+    try {
+      if (target) {
+        const found = await query('id,created_at').eq('id', target).maybeSingle();
+        if (found.error) throw found.error;
+        if (found.data) {
+          const {id, created_at} = found.data;
+          const newer = await query('id',{count:'exact',head:true})
+            .or(`created_at.gt.${created_at},and(created_at.eq.${created_at},id.gt.${id})`);
+          if (newer.error) throw newer.error;
+          page = Math.floor((newer.count || 0) / historyPageSize);
+        }
+      }
+      const fetchPage = pageNumber => {
+        const start = pageNumber * historyPageSize;
+        let sorted = query('*',{count:'exact'});
+        if (transfers) sorted = sorted.order('executed_at',{ascending:false,nullsFirst:false});
+        return sorted.order('created_at',{ascending:false}).order('id',{ascending:false})
+          .range(start, start + historyPageSize - 1);
+      };
+      let result = await fetchPage(page);
+      if (page && (result.error?.code === 'PGRST103' || (!result.error && !result.data?.length))) {
+        page = 0;
+        result = await fetchPage(page);
+      }
+      if (result.error) throw result.error;
+      return {items:result.data || [], total:result.count || 0, page};
+    } catch (_) {
+      return {items:[], page, error:true};
+    }
+  }
+  function historyNavigation(key, history) {
+    const {total,page,error} = history;
+    const pages = Math.ceil(total / historyPageSize);
+    if (!error && pages <= 1) return '';
+    return `<nav class="of-pagination" data-market-history="${key}" aria-label="${key==='transfers'?'Páginas de últimos pases':'Páginas del historial'}">
+      ${error ? `<span class="muted small">No se pudo cargar esta página.</span><button type="button" class="secondary sm" data-history-page="${page}">Reintentar</button>` :
+        `<button type="button" class="secondary sm" data-history-page="${page-1}" ${page===0?'disabled':''}>Anterior</button>
+        <span class="small" role="status">Página ${page+1} de ${pages}</span>
+        <button type="button" class="secondary sm" data-history-page="${page+1}" ${page+1>=pages?'disabled':''}>Siguiente</button>`}
+      </nav>`;
+  }
+  function bindHistoryNavigation() {
+    const nav = $('[data-market-history]');
+    if (!nav) return;
+    const key = nav.dataset.marketHistory;
+    nav.querySelectorAll('button').forEach(button=>button.onclick=async()=>{
+      const nextPage = Number(button.dataset.historyPage);
+      historyPages[key] = nextPage;
+      if (key === 'negotiations') negotiationView = 'history';
+      if (location.hash.includes('/mercado/oferta/')) {
+        window.history.replaceState(window.history.state,'',`#/s/${S.sid}/mercado`);
+      }
+      const hash = location.hash;
+      const label = button.textContent;
+      await U.route();
+      if (location.hash !== hash || mTab !== (key==='transfers'?'historial':'ofertas')) return;
+      const heading = $('.market-heading');
+      heading?.setAttribute('tabindex','-1');
+      heading?.focus();
+      if (label === 'Reintentar' && historyPages[key] === nextPage) {
+        $('[data-market-history] [data-history-page]:only-of-type')?.focus();
+      }
+    });
+  }
   function marketFilterFields(price) {
     return `<div class="market-filters">
       <div><label for="market-search">Jugador</label><input id="market-search" type="search" placeholder="Nombre o apellido"></div>
@@ -248,14 +346,13 @@
   function assetsList(ids, amount) {
     return `<ul>${ids.map(id => `<li>${negotiationPlayer(id)}</li>`).join('')}${amount > 0 ? `<li class="money">${fmt(amount)}</li>` : ''}${!ids.length && !amount ? '<li class="muted">—</li>' : ''}</ul>`;
   }
-  function offersPanel(target) {
+  function offersPanel(target, mine, history) {
     const my = S.myClub; if (!my) return '<div class="empty">Necesitás dirigir un equipo para negociar.</div>';
-    const mine = S.offers.filter(o => o.buyer_club_id === my || o.seller_club_id === my);
     const groups = [
       ['reply','Por responder','No tenés ofertas por responder.',mine.filter(o => o.status === 'pending' && o.responder_turn === my)],
       ['waiting','Esperando respuesta','No hay ofertas esperando respuesta.',mine.filter(o => o.status === 'pending' && o.responder_turn !== my)],
       ['queued','Por ejecutar','No hay acuerdos por ejecutar.',mine.filter(o => o.status === 'accepted')],
-      ['history','Historial','Todavía no hay negociaciones en el historial.',mine.filter(o => ['executed','rejected','cancelled','countered'].includes(o.status))]
+      ['history','Historial','Todavía no hay negociaciones en el historial.',history.items]
     ];
     const selected = groups.find(group => group[3].some(o => o.id === target))?.[0]
       || negotiationView || groups.find(group => group[3].length)?.[0] || 'reply';
@@ -280,8 +377,9 @@
         <p class="muted tiny">Propuso ${esc(profile(o.created_by)?.username || 'el DT')}${o.parent_offer_id ? ' · Contraoferta' : ''}</p>
         ${actions ? `<div class="row neg-actions">${actions}</div>` : ''}</div></details>`;
     };
-    return `<div class="tabs neg-tabs" aria-label="Estado de las negociaciones">${groups.map(([key,label,,items]) => `<button type="button" class="${key===selected?'active':''}" data-neg-view="${key}" aria-pressed="${key===selected}">${label} <span>${items.length}</span></button>`).join('')}</div>
-      ${groups.map(([key,,empty,items]) => `<div data-neg-panel="${key}" class="neg-list" ${selected===key?'':'hidden'}>${items.length ? items.map(o=>row(o,key)).join('') : `<p class="neg-empty muted">${empty}</p>`}</div>`).join('')}`;
+    return `<div class="tabs neg-tabs" aria-label="Estado de las negociaciones">${groups.map(([key,label,,items]) => `<button type="button" class="${key===selected?'active':''}" data-neg-view="${key}" aria-pressed="${key===selected}">${label} <span>${key==='history'?(history.error?'—':history.total):items.length}</span></button>`).join('')}</div>
+      ${groups.map(([key,,empty,items]) => `<div data-neg-panel="${key}" class="neg-list" ${selected===key?'':'hidden'}>${items.length ? items.map(o=>row(o,key)).join('') : key==='history' && history.error ? '' : `<p class="neg-empty muted">${empty}</p>`}
+        ${key==='history'?historyNavigation('negotiations',history):''}</div>`).join('')}`;
   }
 
   function openOffer({ buyerId, sellerId, initial, counter }) {
