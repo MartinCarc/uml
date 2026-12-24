@@ -320,7 +320,7 @@
     const tab = clubSections.some(([key]) => key === section) ? section : 'resumen';
     const mine = S.myClub === cid;
     const canOffer = S.myClub && !mine && season.status === 'active' && !season.historical;
-    const offer = p => canOffer && !p.loan_from_club_id ? `<button class="sm" onclick="A.offerModal('${cid}','${p.id}')">Ofertar</button>` : '';
+    const offer = p => canOffer ? U.marketPlayerActions(p) : '';
     const roster = squad(cid);
     const value = roster.reduce((total, p) => total + Number(p.value ?? 0), 0);
     const league = S.competitions.find(x => x.kind === 'league' && compClubs(x.id).includes(cid));
@@ -362,7 +362,7 @@
       return;
     }
     if (tab === 'plantel') {
-      render(`<section class="card"><div class="row between mb"><h2 class="club-section-title">Plantel</h2>${mine ? `<a class="btn sm secondary" href="#/s/${sid}/mi-equipo/plantel">Gestionar mi equipo</a>` : ''}</div>${squadTable(cid, canOffer ? { actions:offer } : {})}</section>`);
+      render(`<section class="card"><div class="row between mb"><h2 class="club-section-title">Plantel</h2>${mine ? `<a class="btn sm secondary" href="#/s/${sid}/mi-equipo/plantel">Gestionar mi equipo</a>` : ''}</div>${squadTable(cid, { showClause:true, actions:canOffer ? offer : null })}</section>`);
       return;
     }
 
@@ -387,8 +387,8 @@
   function squadTable(cid, opts = {}) {
     const ps = squad(cid); if (!ps.length) return '<div class="empty">Plantel vacío.</div>';
     const goals = (pid) => S.events.filter((e) => e.player_id === pid && e.type === 'goal').length;
-    return `<div class="table-wrap"><table><thead><tr><th>#</th><th>Pos</th><th>Jugador</th><th class="num">Edad</th><th class="num">Media</th><th class="num">Goles</th><th class="num">Valor</th><th>Estado</th>${opts.actions ? '<th></th>' : ''}</tr></thead>
-      <tbody>${ps.map((p) => `<tr><td class="muted">${p.number ?? ''}</td><td>${U.positionBadge(p.position)}</td><td><a href="#/s/${S.sid}/jugador/${p.id}" style="color:inherit"><b>${U.playerLabel(p)}</b></a>${p.loan_from_club_id ? ` <span class="badge amber" title="Cedido por ${esc(club(p.loan_from_club_id)?.name)}">Cedido</span>` : ''}</td><td class="num">${p.age}</td><td class="num">${U.rating(p.overall, true)}</td><td class="num">${goals(p.id)}</td><td class="num">${p.value != null ? fmtM(p.value) : '<span class="muted">—</span>'}</td><td>${p.transfer_listed ? '<span class="badge green">Transferible</span> ' : ''}${p.loan_listed ? '<span class="badge amber">Cedible</span> ' : ''}${sancBadges(p.id)}</td>${opts.actions ? `<td class="right">${opts.actions(p)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="club-roster"><thead><tr><th>#</th><th>Pos</th><th>Jugador</th><th class="num">Edad</th><th class="num">Media</th><th class="num">Goles</th><th class="num">Valor</th>${opts.showClause ? '<th class="num">Cláusula</th>' : ''}<th>Estado</th>${opts.actions ? '<th></th>' : ''}</tr></thead>
+      <tbody>${ps.map((p) => `<tr><td class="muted">${p.number ?? ''}</td><td>${U.positionBadge(p.position)}</td><td><a href="#/s/${S.sid}/jugador/${p.id}" style="color:inherit"><b>${U.playerLabel(p)}</b></a>${p.loan_from_club_id ? ` <span class="badge amber" title="Cedido por ${esc(club(p.loan_from_club_id)?.name)}">Cedido</span>` : ''}</td><td class="num">${p.age}</td><td class="num">${U.rating(p.overall, true)}</td><td class="num">${goals(p.id)}</td><td class="num">${p.value != null ? fmtM(p.value) : '<span class="muted">—</span>'}</td>${opts.showClause ? `<td class="num nowrap">${p.release_clause ? fmtM(p.release_clause) : '<span class="muted">—</span>'}</td>` : ''}<td>${p.transfer_listed ? '<span class="badge green">Transferible</span> ' : ''}${p.loan_listed ? '<span class="badge amber">Cedible</span> ' : ''}${sancBadges(p.id)}</td>${opts.actions ? `<td class="right">${opts.actions(p)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   }
   U.squadTable = squadTable;
 
@@ -462,18 +462,61 @@
         "Saque largo con la mano"
     ]
 };
-  function playerCards(cards) {
-    const groups = [['playing_styles', 'Estilos de juego', 'P'], ['special_skills', 'Habilidades especiales', 'S']];
-    const valid = cards && typeof cards === 'object' && !Array.isArray(cards) && groups.every(([key, , prefix]) => Array.isArray(cards[key]) && cards[key].every((code) => typeof code === 'string' && new RegExp(`^${prefix}[0-9]{2}$`).test(code) && Number(code.slice(1)) >= 1 && Number(code.slice(1)) <= PES13_CARD_NAMES[key].length));
-    return `<div class="pes-card-groups">${groups.map(([key, title]) => {
-      const codes = valid ? [...new Set(cards[key])].sort() : [];
-      return `<section class="pes-ability-group"><h4>${title}</h4>${!valid ? '<p class="small muted">Tarjetas pendientes de cargar.</p>' : !codes.length ? '<p class="small muted">Sin tarjetas.</p>' : `<ul class="pes-card-list">${codes.map((code) => `<li><span class="badge">${esc(code)}</span><span>${esc(PES13_CARD_NAMES[key][Number(code.slice(1)) - 1])}</span></li>`).join('')}</ul>`}</section>`;
-    }).join('')}</div>`;
+  const cardGroups = [['playing_styles', 'Estilos de juego', 'P'], ['special_skills', 'Habilidades especiales', 'S']];
+  U.pesCardGroups = cards => cardGroups.map(([key,title,prefix]) => {
+    const list = cards?.[key];
+    if (!Array.isArray(list)) return { title, cards:null };
+    const normalized = [...new Set(list.filter(code => typeof code==='string' && new RegExp(`^${prefix}[0-9]{2}$`).test(code)
+      && Number(code.slice(1)) >= 1 && Number(code.slice(1)) <= PES13_CARD_NAMES[key].length))].sort();
+    return { title, cards:normalized.map(code=>({code,name:PES13_CARD_NAMES[key][Number(code.slice(1))-1]})) };
+  });
+
+  U.playerCards = cards => `<div class="pes-card-groups">${U.pesCardGroups(cards).map(({title,cards}) =>
+    `<section class="pes-ability-group"><h4>${title}</h4>${cards===null ? '<p class="small muted">Tarjetas pendientes de cargar.</p>' :
+      !cards.length ? '<p class="small muted">Sin tarjetas.</p>' :
+      `<ul class="pes-card-list">${cards.map(({code,name})=>`<li><span class="badge">${esc(code)}</span><span>${esc(name)}</span></li>`).join('')}</ul>`}</section>`).join('')}</div>`;
+
+  function seasonWithHistory(seasonStats, loan) {
+    return `<section class="card player-profile-card"><div class="tabs player-season-tabs" aria-label="Temporada e historial">
+      <button type="button" class="active" aria-pressed="true" aria-controls="player-season-stats">Temporada</button>
+      <button type="button" aria-pressed="false" aria-controls="player-club-history">Historial</button></div>
+      <div id="player-season-stats"><div class="grid player-season-stats">${U.playerProfileStats(seasonStats)}</div>${loan}</div>
+      <div id="player-club-history" hidden></div></section>`;
   }
 
-  U.playerCards = playerCards;
+  function bindPlayerHistory(p) {
+    const buttons=[...document.querySelectorAll('.player-season-tabs button')];
+    const stats=$('#player-season-stats'), host=$('#player-club-history');
+    let loaded=false;
+    buttons.forEach((button,index)=>button.onclick=async()=>{
+      for(const tab of buttons) {
+        tab.classList.toggle('active',tab===button);
+        tab.setAttribute('aria-pressed',String(tab===button));
+      }
+      stats.hidden=index===1;
+      host.hidden=index===0;
+      if(!index || loaded) return;
+      loaded=true;
+      host.textContent='Cargando historial…';
+      try {
+        const {data,error}=await sb().from('player_club_history')
+          .select('club_id,last_joined_at,seasons(name,created_at),clubs(name,crest_url,color)').eq('player_id',p.id);
+        if(error) throw error;
+        if(!host.isConnected) return;
+        const rows=(data||[]).filter(row=>row.seasons&&row.clubs).sort((a,b)=>
+          new Date(b.seasons.created_at)-new Date(a.seasons.created_at) || new Date(b.last_joined_at)-new Date(a.last_joined_at));
+        host.innerHTML=rows.length ? `<table class="player-history-table"><thead><tr><th scope="col">Club</th><th scope="col">Temporada</th></tr></thead><tbody>
+          ${rows.map(row=>`<tr><td><span class="club">${crest(row.clubs)}<b>${esc(row.clubs.name)}</b></span></td><td>${esc(row.seasons.name)}</td></tr>`).join('')}</tbody></table>`
+          : '<p class="muted small">Todavía no hay clubes registrados en su historial.</p>';
+      } catch (_) {
+        host.textContent='No se pudo cargar el historial. Volvé a abrir esta pestaña para reintentar.';
+        loaded=false;
+      }
+    });
+  }
 
   register('jugador', async (pid) => {
+    const hash=location.hash;
     let p = player(pid);
     if (!p && S.season.status !== 'closed' && !S.season.historical) { const { data } = await sb().from('players').select('*').eq('id', pid).single(); p = data; }
     if (!p) return ($('#app').innerHTML = '<div class="empty">Jugador inexistente.</div>');
@@ -482,6 +525,7 @@
     const assists = evs.filter((e) => e.type === 'goal' && e.assist_player_id === pid).length;
     const mvp = S.matches.filter((m) => m.mvp_player_id === pid).length, saves = S.matches.filter((m) => m.save_player_id === pid).length;
     const trainings = (await sb().from('player_training').select('*').eq('player_id', pid).eq('season_id', S.sid)).data || [];
+    if (hash!==location.hash) return;
     const extraStats = [['Goles', n('goal')], ['Asistencias', assists],
       p.position === 'ARQ' ? ['Atajadas', saves] : ['MVP', mvp]];
     const seasonStats = [['Amarillas', n('yellow') + n('second_yellow')], ['Rojas', n('red') + n('second_yellow')],
@@ -493,8 +537,10 @@
       showPhotoButton: true,
       status: sancBadges(pid),
       extraStats,
-      left: U.playerProfileCard('Temporada', `<div class="grid player-season-stats">${U.playerProfileStats(seasonStats)}</div>` + loan),
+      left: seasonWithHistory(seasonStats,loan),
+      afterHeader: p.release_clause || (S.myClub && p.club_id!==S.myClub) ? `<div class="player-clause-strip">${p.release_clause ? `<span>Cláusula de rescisión <b>${fmtM(p.release_clause)}</b></span>` : ''}${U.marketPlayerActions(p)}</div>` : '',
     });
+    bindPlayerHistory(p);
   });
 
   // ---------------- MIS PARTIDOS (simulador) ----------------

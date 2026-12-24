@@ -22,6 +22,23 @@
   const rows=online.filter(p=>present===null||present.has(p.id));
   host.innerHTML=`<h3>Usuarios online <span class="badge">${rows.length}</span></h3>`+(rows.length?rows.map(p=>{const t=S.seasonTeams.find(t=>t.manager_id===p.id);return `<div class="list-item"><span class="club"><span class="online-dot"></span><span class="avatar">${p.avatar_url?`<img src="${esc(p.avatar_url)}" alt="" onerror="this.remove()">`:esc((p.username||'?')[0])}</span><span><a href="#/perfil/${p.id}"><b>${esc(p.username)}</b></a>${t?`<span class="small muted" style="display:block">${esc(U.club(t.club_id)?.name)}</span>`:''}</span></span></div>`;}).join(''):empty('No hay usuarios conectados en este momento.'));
  }
+ let noticeCount=0, noticeOwner=null, noticeRequest=0;
+ U.paintNoticeBadge=()=>{
+  const link=document.querySelector('[data-community-notices]');
+  if(!link)return;
+  const count=noticeOwner===S.user?.id?noticeCount:0;
+  link.innerHTML='Avisos'+(count?` <span class="notice-count" aria-hidden="true">${count}</span>`:'');
+  link.setAttribute('aria-label',count?`Avisos. ${count} sin leer`:'Avisos');
+ };
+ async function refreshNoticeBadge(uid=S.user?.id){
+  if(!uid)return;
+  const request=++noticeRequest;
+  try{
+   const r=await sb().from('app_notifications').select('id',{count:'exact',head:true}).is('read_at',null);
+   if(r.error || uid!==S.user?.id || request!==noticeRequest)return;
+   noticeOwner=uid;noticeCount=r.count||0;U.paintNoticeBadge();
+  }catch(_){}
+ }
  U.communityRuntime=async()=>{
   const uid=S.user?.id||null;
   if(runtimeUser===uid&&heartbeat)return;
@@ -32,9 +49,10 @@
   if(typeof sb()?.channel==='function'){
    channel=sb().channel('uml-online',{config:{presence:{key:uid||'visitor-'+crypto.randomUUID()}}});
    channel.on('presence',{event:'sync'},()=>{present=new Set(Object.values(channel.presenceState()).flat().map(p=>p.user_id).filter(Boolean));updateOnline();});
+   if(uid)channel.on('postgres_changes',{event:'*',schema:'public',table:'app_notifications',filter:'user_id=eq.'+uid},()=>refreshNoticeBadge(uid));
    channel.subscribe(async status=>{if(status==='SUBSCRIBED'&&uid&&runtimeUser===uid){await rpc('online_ping',{p_session:sessionId,p_leave:false}).catch(()=>{});await channel.track({user_id:uid}).catch(()=>{});}if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){present=null;renderOnline();}});
   }
-  async function beat(){if(uid&&runtimeUser===uid)await rpc('online_ping',{p_session:sessionId,p_leave:false}).catch(()=>{});if(liveHome()){updateOnline();if(context&&$('#home-tools')){const hash=location.hash;try{const pulse=await rpc('community_pulse',{p_season:S.sid});if(location.hash===hash&&liveHome()){context.turns=pulse.turns;await renderHomeTools(context);}}catch(_){}}}if(uid){try{const r=await sb().from('app_notifications').select('id',{count:'exact',head:true}).is('read_at',null);const a=document.querySelector('[data-community-notices]');if(a)a.textContent='Avisos'+(r.count?' ('+r.count+')':'');}catch(_){}}}
+  async function beat(){if(uid&&runtimeUser===uid)await rpc('online_ping',{p_session:sessionId,p_leave:false}).catch(()=>{});if(liveHome()){updateOnline();if(context&&$('#home-tools')){const hash=location.hash;try{const pulse=await rpc('community_pulse',{p_season:S.sid});if(location.hash===hash&&liveHome()){context.turns=pulse.turns;await renderHomeTools(context);}}catch(_){}}}if(uid)await refreshNoticeBadge(uid);}
   await beat();heartbeat=setInterval(beat,30000);
  };
  window.addEventListener('pagehide',()=>{if(runtimeUser&&sessionId)rpc('online_ping',{p_session:sessionId,p_leave:true}).catch(()=>{});if(channel)channel.untrack().catch(()=>{});});
@@ -242,7 +260,24 @@
  }
  U.register('avisos',async()=>{
   if(!S.user){$('#app').innerHTML=U.pageHead('Avisos')+empty('Ingresá a tu cuenta para consultar tus avisos.');return;}
-  try{const rows=await q(sb().from('app_notifications').select('*').order('created_at',{ascending:false}).limit(100));$('#app').innerHTML=U.pageHead('Avisos','Ofertas, premios y turnos de simulación','<button class="secondary" id="notices-read">Marcar todos como leídos</button>')+rows.map(n=>`<div class="card"><a href="${esc(n.link)}" data-notice="${n.id}"><b>${esc(n.title)}</b></a> ${n.read_at?'':'<span class="badge blue">Nuevo</span>'}<p class="tiny muted">${date(n.created_at)}</p></div>`).join('')+(rows.length?'':empty('No hay avisos.'));$('#notices-read').onclick=async()=>{await rpc('notifications_read',{p_id:null});await U.route();};document.querySelectorAll('[data-notice]').forEach(a=>a.onclick=e=>{rpc('notifications_read',{p_id:a.dataset.notice}).catch(()=>{});if(rows.find(n=>n.id===a.dataset.notice)?.kind==='offer'){e.preventDefault();A.myNegotiations();}});}catch(e){err(e);}
+  try{
+   const hash=location.hash;
+   const rows=await q(sb().from('app_notifications').select('*').order('created_at',{ascending:false}).limit(100));
+   if(location.hash!==hash)return;
+   const links=rows.map(n=>{
+    const id=n.kind==='offer' && /^offer:[a-f0-9-]{36}$/i.test(n.event_key||'') ? n.event_key.slice(6) : null;
+    const href=id?`#/s/${n.season_id}/mercado/oferta/${id}`:n.link;
+    return `<div class="card"><a href="${esc(href)}" data-notice="${n.id}"><b>${esc(n.title)}</b></a> ${n.read_at?'':'<span class="badge blue">Nuevo</span>'}<p class="tiny muted">${date(n.created_at)}</p></div>`;
+   });
+   $('#app').innerHTML=U.pageHead('Avisos','Ofertas, premios y turnos de simulación','<button class="secondary" id="notices-read">Marcar todos como leídos</button>')+links.join('')+(rows.length?'':empty('No hay avisos.'));
+   refreshNoticeBadge();
+   $('#notices-read').onclick=async()=>{try{await rpc('notifications_read',{p_id:null});await refreshNoticeBadge();if(location.hash===hash)await U.route();}catch(e){err(e);}};
+   document.querySelectorAll('[data-notice]').forEach(a=>a.onclick=e=>{
+    rpc('notifications_read',{p_id:a.dataset.notice}).then(()=>refreshNoticeBadge()).catch(()=>{});
+    const notice=rows.find(n=>n.id===a.dataset.notice);
+    if(notice?.kind==='offer' && !a.hash.includes('/oferta/') && notice.season_id===S.sid){e.preventDefault();A.myNegotiations();}
+   });
+  }catch(e){err(e);}
  });
  U.register('registro-edit',async()=>{
   if(!isAdmin()){$('#app').innerHTML=empty('Registro exclusivo de administradores.');return;}

@@ -8,17 +8,27 @@
   const available = (cid) => { const t = st(cid); return Number(t?.budget || 0) - Number(t?.reserved || 0); };
 
   // ---------------- MERCADO ----------------
-  let mTab = 'transferibles';
+  let mTab = 'transferibles', negotiationView = null;
   const marketFilters = new Map();
   const searchKey = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es');
-  A.myNegotiations = () => { mTab='ofertas';const hash=`#/s/${S.sid}/mercado`;if(location.hash===hash)U.route();else location.hash=hash; };
+  A.myNegotiations = () => { mTab='ofertas'; negotiationView='reply';const hash=`#/s/${S.sid}/mercado`;if(location.hash===hash)U.route();else location.hash=hash; };
   A.mTab = async (key, button) => {
+    if (key==='ofertas' && mTab!==key) negotiationView=null;
     mTab = key;
     const restoreFocus = button === document.activeElement;
+    if (location.hash.includes('/mercado/oferta/')) { location.hash=`#/s/${S.sid}/mercado`; return; }
     await U.route();
     if (restoreFocus && mTab === key && document.activeElement === document.body) $('.market-sections [aria-pressed="true"]')?.focus();
   };
-  register('mercado', async () => {
+  register('mercado', async (view, offerId) => {
+    const target = view==='oferta' && /^[a-f0-9-]{36}$/i.test(offerId || '') ? offerId : null;
+    if (target) mTab='ofertas';
+    if (mTab==='ofertas') {
+      const opening = location.hash;
+      const result = await sb().from('offers').select('*').eq('season_id',S.sid).order('created_at',{ascending:false});
+      if (opening!==location.hash) return;
+      if (!result.error) S.offers=result.data || [];
+    }
     const my = S.myClub; const s = S.season; const routeHash=location.hash; const tab = mTab;
     const catalogTabs = [['transferibles', 'Transferibles'], ['cedibles', 'Cedibles'], ['libres', 'Agentes libres']];
     const trackingTabs = [['ofertas', `Mis negociaciones${my ? pendingCount() : ''}`], ['espera', `Lista de espera (${S.queue.length})`], ['historial', 'Últimos pases']];
@@ -30,7 +40,7 @@
       const loan = tab === 'cedibles';
       const list = S.players.filter(p => p.club_id && (loan ? p.loan_listed : p.transfer_listed) && !p.loan_from_club_id);
       catalog = { list, price: true, club: true, empty: `No hay jugadores ${tab} por ahora. Entrá a cualquier equipo para ofertar por un jugador que no esté en lista.`,
-        actions: p => my && p.club_id !== my ? `<button class="sm" onclick="A.offerModal('${p.club_id}','${p.id}',${loan})">${loan ? 'Pedir cesión' : 'Ofertar'}</button>` : '' };
+        actions: p => U.marketPlayerActions(p,loan) };
     } else if (tab === 'libres') {
       let auctionPlayers=[];
       try { const result=await sb().from('auctions').select('player_id,pes_id').eq('status','open'); if(!result.error) auctionPlayers=result.data||[]; } catch (_) {}
@@ -38,9 +48,9 @@
       body = `<p class="muted small">Los agentes libres se fichan sin costo. ${s.market_open ? '' : 'Con el mercado cerrado, el fichaje queda en lista de espera.'}</p>`;
       catalog = { list: S.players.filter(p => !p.club_id), empty: 'No hay agentes libres.',
         actions: p => my ? (auctionPlayers.some(a=>a.player_id===p.id || (p.option_file_id && Number(a.pes_id)===Number(p.option_file_id))) ? '<span class="badge">En subasta</span>' : p.pending_club_id ? '<span class="badge">Incorporación pendiente</span>' : S.queue.some(q => q.player_id === p.id) ? '<span class="badge">En espera</span>' : `<button class="sm" onclick="A.sign('${p.id}')">Fichar</button>`) : '' };
-    } else if (tab === 'ofertas') body = offersPanel();
+    } else if (tab === 'ofertas') body = offersPanel(target);
     else if (tab === 'espera') {
-      body = S.queue.length ? `<table><thead><tr><th>Tipo</th><th>Detalle</th><th>Equipo</th><th>Desde</th></tr></thead><tbody>${S.queue.map((q) => { const o = q.kind === 'offer' ? S.offers.find((x) => x.id === q.ref_id) : null; return `<tr><td><span class="badge">${{ offer: 'Pase', free_sign: 'Fichaje libre', release: 'Liberación', auction: 'Subasta', raffle: 'Sorteo', training: 'Gimnasio' }[q.kind]}</span></td><td>${o ? offerSummary(o) : U.playerLabel(player(q.player_id))}</td><td>${q.club_id ? clubLabel(q.club_id) : ''}</td><td class="muted small">${date(q.created_at)}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No hay operaciones esperando el próximo mercado.</div>';
+      body = S.queue.length ? `<table><thead><tr><th>Tipo</th><th>Detalle</th><th>Equipo</th><th>Desde</th></tr></thead><tbody>${S.queue.map((q) => { const o = q.kind === 'offer' ? S.offers.find((x) => x.id === q.ref_id) : null; return `<tr><td><span class="badge">${{ offer: o?.is_release_clause ? 'Cláusula' : o?.is_loan ? 'Cesión' : 'Pase', free_sign: 'Fichaje libre', release: 'Liberación', auction: 'Subasta', raffle: 'Sorteo', training: 'Gimnasio' }[q.kind]}</span></td><td>${o ? offerSummary(o) : U.playerLabel(player(q.player_id))}</td><td>${q.club_id ? clubLabel(q.club_id) : ''}</td><td class="muted small">${date(q.created_at)}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No hay operaciones esperando el próximo mercado.</div>';
     } else {
       const hist = S.offers.filter(o => o.status === 'executed')
         .sort((a, b) => new Date(b.executed_at || b.created_at) - new Date(a.executed_at || a.created_at)).slice(0, 40);
@@ -49,8 +59,17 @@
     const group = (label, items) => `<div><div class="kicker">${label}</div><div class="tabs">${items.map(([key, text]) => `<button type="button" class="${key === tab ? 'active' : ''}" aria-pressed="${key === tab}" onclick="A.mTab('${key}',this)">${text}</button>`).join('')}</div></div>`;
     $('#app').innerHTML = head + `<div id="market-bank-notice"></div><nav class="market-sections" aria-label="Secciones del mercado">${group('Buscar jugadores', catalogTabs)}${group('Seguimiento', trackingTabs)}</nav>
       <section class="card"><div class="row between mb"><h2 class="market-heading">${[...catalogTabs,...trackingTabs].find(([key]) => key === tab)[1]}</h2>${catalog ? '<span id="market-count" class="muted small" role="status"></span>' : ''}</div>
-      ${catalog ? body + marketFilterFields(catalog.price) : tab === 'historial' ? body : `<div class="table-wrap">${body}</div>`}</section>`;
+      ${catalog ? body + marketFilterFields(catalog.price) : ['historial','ofertas'].includes(tab) ? body : `<div class="table-wrap">${body}</div>`}</section>`;
     if (catalog) bindMarketFilters(catalog, tab);
+    if (tab==='ofertas') {
+      const tabs=[...document.querySelectorAll('[data-neg-view]')];
+      tabs.forEach(button=>button.onclick=()=>{
+        negotiationView=button.dataset.negView;
+        tabs.forEach(b=>{b.classList.toggle('active',b===button);b.setAttribute('aria-pressed',String(b===button));});
+        document.querySelectorAll('[data-neg-panel]').forEach(p=>p.hidden=p.dataset.negPanel!==negotiationView);
+      });
+      if (target) $('[data-notice-target]')?.scrollIntoView({block:'nearest'});
+    }
     U.mountBankMarketNotice($('#market-bank-notice'));
   });
   function marketFilterFields(price) {
@@ -119,7 +138,7 @@
     const seller = { club: club(o.seller_club_id), ids: o.players_ask || [], money: Number(o.money_ask) };
     const exchange = buyer.ids.length && seller.ids.length;
     const sides = exchange || !seller.ids.length ? [buyer, seller] : [seller, buyer];
-    const kind = o.is_loan ? 'Cesión' : exchange ? 'Intercambio' : 'Traspaso';
+    const kind = o.is_release_clause ? 'Cláusula' : o.is_loan ? 'Cesión' : exchange ? 'Intercambio' : 'Traspaso';
     const name = side => esc(side.club?.name || 'Club');
     const badge = side => `<span class="transfer-crest" role="img" aria-label="${name(side)}" title="${name(side)}">${side.club?.crest_url ? crest(side.club) : esc(side.club?.name?.slice(0, 3).toUpperCase() || '—')}</span>`;
     const assets = (side, textOnly) => {
@@ -148,56 +167,176 @@
     return `${esc(club(o.buyer_club_id)?.name)} ↔ ${esc(club(o.seller_club_id)?.name)}: ${parts.join(' por ')}${money}`;
   }
   const STATUS = { pending: ['Pendiente', 'blue'], accepted: ['Acordado · espera mercado', 'amber'], executed: ['Ejecutado', 'green'], rejected: ['Rechazada', 'red'], cancelled: ['Cancelada', ''], countered: ['Contraofertada', ''] };
-  function offersPanel() {
+  function negotiationPlayer(id, compact = false) {
+    const p = player(id);
+    return `<span class="neg-player">${compact ? esc(p?.name || 'Jugador') : U.playerLabel(p, 25)} ${p?.position ? U.positionBadge(p.position) : ''} ${p?.overall != null ? U.rating(p.overall, true) : ''}</span>`;
+  }
+  const offerKind = o => o.is_release_clause ? 'Cláusula' : o.is_loan ? 'Cesión' : o.players_ask.length && o.players_give.length ? 'Intercambio' : 'Traspaso';
+  function assetsList(ids, amount) {
+    return `<ul>${ids.map(id => `<li>${negotiationPlayer(id)}</li>`).join('')}${amount > 0 ? `<li class="money">${fmt(amount)}</li>` : ''}${!ids.length && !amount ? '<li class="muted">—</li>' : ''}</ul>`;
+  }
+  function offersPanel(target) {
     const my = S.myClub; if (!my) return '<div class="empty">Necesitás dirigir un equipo para negociar.</div>';
-    const mine = S.offers.filter((o) => o.buyer_club_id === my || o.seller_club_id === my);
-    const toAnswer = mine.filter((o) => o.status === 'pending' && o.responder_turn === my);
-    const waiting = mine.filter((o) => o.status === 'pending' && o.responder_turn !== my);
-    const agreed = mine.filter((o) => o.status === 'accepted');
-    const past = mine.filter((o) => ['executed', 'rejected', 'cancelled', 'countered'].includes(o.status)).slice(0, 20);
-    const row = (o, actions = '') => `<div class="list-item"><div>${offerSummary(o)}${loanTerms(o)}<div class="muted tiny">${date(o.created_at)} · propuso ${esc(profile(o.created_by)?.username || '')}${o.parent_offer_id ? ' · contraoferta' : ''}</div></div><div class="row"><span class="badge ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span>${actions}</div></div>`;
-    return `<h3>Me toca responder (${toAnswer.length})</h3>${toAnswer.map((o) => row(o, `<button class="sm" onclick="A.respond('${o.id}',true)">Aceptar</button><button class="sm secondary" onclick="A.counterModal('${o.id}')">Contraoferta</button><button class="sm danger" onclick="A.respond('${o.id}',false)">Rechazar</button>`)).join('') || '<div class="empty">Nada pendiente.</div>'}
-      <h3 class="mt">Esperando respuesta (${waiting.length})</h3>${waiting.map((o) => row(o, `<button class="sm secondary" onclick="A.cancelOffer('${o.id}')">Cancelar</button>`)).join('') || '<div class="empty">Ninguna.</div>'}
-      <h3 class="mt">Acuerdos cerrados pendientes de ejecución (${agreed.length})</h3>${agreed.map((o) => row(o)).join('') || '<div class="empty">Ninguno.</div>'}
-      <h3 class="mt">Historial</h3>${past.map((o) => row(o)).join('') || '<div class="empty">Sin historial.</div>'}`;
+    const mine = S.offers.filter(o => o.buyer_club_id === my || o.seller_club_id === my);
+    const groups = [
+      ['reply','Por responder','No tenés ofertas por responder.',mine.filter(o => o.status === 'pending' && o.responder_turn === my)],
+      ['waiting','Esperando respuesta','No hay ofertas esperando respuesta.',mine.filter(o => o.status === 'pending' && o.responder_turn !== my)],
+      ['queued','Por ejecutar','No hay acuerdos por ejecutar.',mine.filter(o => o.status === 'accepted')],
+      ['history','Historial','Todavía no hay negociaciones en el historial.',mine.filter(o => ['executed','rejected','cancelled','countered'].includes(o.status))]
+    ];
+    const selected = groups.find(group => group[3].some(o => o.id === target))?.[0]
+      || negotiationView || groups.find(group => group[3].length)?.[0] || 'reply';
+    const row = (o, key) => {
+      const buyer = o.buyer_club_id === my;
+      const [incoming, outgoing, receives, pays] = buyer
+        ? [o.players_ask, o.players_give, Number(o.money_ask), Number(o.money_give)]
+        : [o.players_give, o.players_ask, Number(o.money_give), Number(o.money_ask)];
+      const other = club(buyer ? o.seller_club_id : o.buyer_club_id);
+      const who = incoming[0] || outgoing[0];
+      const actions = key === 'reply' ? `<button class="sm" onclick="A.respond('${o.id}',true)">Aceptar</button>
+        <button class="sm secondary" onclick="A.counterModal('${o.id}')">Contraoferta</button><button class="sm danger" onclick="A.respond('${o.id}',false)">Rechazar</button>`
+        : key === 'waiting' ? `<button class="sm secondary" onclick="A.cancelOffer('${o.id}')">Cancelar oferta</button>` : '';
+      const [label,color] = key === 'reply' ? ['Por responder','amber'] : key === 'waiting' ? ['Enviada','blue']
+        : key === 'queued' ? ['Acordada','amber'] : STATUS[o.status];
+      return `<details class="neg-card" ${o.id === target ? 'open data-notice-target' : ''}><summary>
+        <span class="neg-club">${other?.crest_url ? crest(other) : `<span class="neg-crest">${esc(other?.name?.slice(0,2).toUpperCase() || '—')}</span>`}
+          <span><strong>${esc(other?.name || 'Club')}</strong><small>${offerKind(o)}${who ? ' · '+negotiationPlayer(who,true) : ''}</small></span></span>
+        <span class="neg-state"><span class="badge ${color}">${label}</span><time>${date(o.executed_at || o.resolved_at || o.created_at)}</time></span><span class="neg-chevron" aria-hidden="true">⌄</span>
+      </summary><div class="neg-detail"><div class="neg-assets"><section><h4>Recibís</h4>${assetsList(incoming,receives)}</section><section><h4>Entregás</h4>${assetsList(outgoing,pays)}</section></div>
+        ${loanTerms(o)}${key === 'queued' ? '<p class="muted small">Se ejecuta cuando reabra el mercado.</p>' : ''}
+        <p class="muted tiny">Propuso ${esc(profile(o.created_by)?.username || 'el DT')}${o.parent_offer_id ? ' · Contraoferta' : ''}</p>
+        ${actions ? `<div class="row neg-actions">${actions}</div>` : ''}</div></details>`;
+    };
+    return `<div class="tabs neg-tabs" aria-label="Estado de las negociaciones">${groups.map(([key,label,,items]) => `<button type="button" class="${key===selected?'active':''}" data-neg-view="${key}" aria-pressed="${key===selected}">${label} <span>${items.length}</span></button>`).join('')}</div>
+      ${groups.map(([key,,empty,items]) => `<div data-neg-panel="${key}" class="neg-list" ${selected===key?'':'hidden'}>${items.length ? items.map(o=>row(o,key)).join('') : `<p class="neg-empty muted">${empty}</p>`}</div>`).join('')}`;
   }
 
-  // ---------------- constructor de ofertas ----------------
-  function offerForm(sellerId, prefill = {}) {
-    const my = S.myClub; const mySquad = squad(my).filter((p) => !p.loan_from_club_id); const theirSquad = squad(sellerId).filter((p) => !p.loan_from_club_id);
-    const check = (p, name, sel) => `<label class="check"><input type="checkbox" name="${name}" value="${p.id}" ${sel?.includes(p.id) ? 'checked' : ''}> ${U.positionBadge(p.position)} ${U.playerLabel(p)} <span class="muted tiny">${U.rating(p.overall, true)}${' · ' + fmtM(p.value)}</span></label>`;
-    return `
-      <div class="kicker mb">Pido de ${esc(club(sellerId)?.name)}</div><div class="check-list mb">${theirSquad.map((p) => check(p, 'ask', prefill.ask)).join('')}</div>
-      ${prefill.loan ? '' : `<div class="kicker mb">Entrego de mi equipo (opcional)</div><div class="check-list mb">${mySquad.map((p) => check(p, 'give', prefill.give)).join('')}</div>`}
-      <div class="fields"><div><label>Dinero que pago (${U.CUR})</label>${U.numberInput({ name: 'money_give', min: '0', step: '100000', value: prefill.money_give ?? 0 })}</div><div><label>Dinero que pido a cambio (${U.CUR})</label>${U.numberInput({ name: 'money_ask', min: '0', step: '100000', value: prefill.money_ask ?? 0 })}</div></div>
-      ${prefill.loan ? loanFields(prefill.loan_half_seasons, prefill.loan_terms) : ''}
-      <div class="help">Disponible: <b>${fmt(available(my))}</b> · Plantel: ${squadCountLabel(my)} (tope ${cfg().squad_limit}). El dinero va en un solo sentido.</div>`;
+  function openOffer({ buyerId, sellerId, initial, counter }) {
+    const my = S.myClub, sid = S.sid, isBuyer = my === buyerId;
+    const other = isBuyer ? sellerId : buyerId;
+    const desired = initial.players_ask || [], offered = initial.players_give || [];
+    const pay = Number(isBuyer ? initial.money_give : initial.money_ask) || 0;
+    const receive = Number(isBuyer ? initial.money_ask : initial.money_give) || 0;
+    const pool = id => squad(id).filter(p => !p.loan_from_club_id && !clauseQueued(p.id));
+    function checks(id, name, selected) {
+      return pool(id).map(p => `<label class="check"><input type="checkbox" name="${name}" value="${p.id}" ${selected.includes(p.id)?'checked':''}> ${negotiationPlayer(p.id)}</label>`).join('');
+    }
+    modal(`<div class="offer-builder"><h2>${counter ? 'Contraoferta' : initial.is_loan ? 'Pedir cesión' : 'Nueva oferta'}</h2><p class="muted small">${esc(club(my)?.name)} → ${esc(club(other)?.name)}</p>
+      <form id="market-offer-form">
+      <div class="offer-layout"><div class="offer-fields">
+        ${counter ? `<div class="kicker">${offerKind(initial)}</div>` : `<div class="field"><label for="offer-kind">Tipo de operación</label><select id="offer-kind" name="kind"><option value="transfer">Traspaso</option><option value="loan" ${initial.is_loan?'selected':''}>Cesión</option></select></div>`}
+        <section class="offer-block"><h3>${isBuyer ? 'Pedís' : 'Entregás'}</h3><div class="offer-selected" data-offer-selected="ask"></div>
+          <details><summary data-offer-picker>${desired.length ? 'Cambiar o sumar jugadores' : 'Elegir jugadores'}</summary><div class="offer-roster">${checks(sellerId,'ask',desired)}</div></details></section>
+        <section class="offer-block" data-offer-exchange><h3>${isBuyer ? 'Ofrecés' : 'Pedís'}</h3><div class="offer-selected" data-offer-selected="give"></div>
+          <details><summary>${isBuyer ? 'Incluir jugadores de tu equipo' : 'Incluir jugadores del otro equipo'}</summary><div class="offer-roster">${checks(buyerId,'give',offered)}</div></details></section>
+        <section class="offer-block"><h3>Dinero</h3><div class="offer-money-fields"><div class="field"><label for="offer-money">Importe (${U.CUR})</label>
+          ${U.numberInput({ id:'offer-money',name:'amount',min:0,step:1,value:pay || receive || 0 })}</div>
+          <div class="field"><label for="offer-money-direction">Forma</label><select id="offer-money-direction" name="direction"><option value="pay">Pago</option><option value="receive" ${receive?'selected':''}>Pido a cambio</option></select></div></div></section>
+        <fieldset class="offer-loan" data-offer-loan>${loanFields(initial.loan_half_seasons ?? 2,initial.loan_terms || '')}</fieldset>
+      </div><aside class="offer-review"><h3>Resumen de la oferta</h3><div data-offer-summary></div>
+        <p class="small muted">Saldo disponible <b>${fmt(available(my))}</b></p><p class="small muted">Plantel <b>${squadCountLabel(my)}</b></p></aside></div>
+      <footer class="offer-footer"><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button><button type="submit">${counter ? 'Enviar contraoferta' : 'Enviar oferta'}</button></footer>
+      </form></div>`, true);
+    const form = $('#market-offer-form');
+    const loan = () => counter ? initial.is_loan : form.elements.kind.value === 'loan';
+    const fieldValues = () => {
+      const f = U.numericFormData(form);
+      const amount = Number(f.get('amount') || 0);
+      const payNow = f.get('direction') === 'pay' ? amount : 0, askNow = f.get('direction') === 'receive' ? amount : 0;
+      return { ask:f.getAll('ask'), give:loan()?[]:f.getAll('give'), payNow, askNow, money_give:isBuyer?payNow:askNow,
+        money_ask:isBuyer?askNow:payNow, loan_terms:f.get('loan_terms')?.trim()||null, loan_half_seasons:Number(f.get('loan_half_seasons')) };
+    };
+    const selectedLabels = (ids) => ids.map(id=>negotiationPlayer(id)).join('');
+    function sync() {
+      const lending = loan(), exchange = form.querySelector('[data-offer-exchange]'), terms = form.querySelector('[data-offer-loan]');
+      exchange.hidden = lending;
+      terms.hidden = terms.disabled = !lending;
+      form.querySelector('[data-offer-picker]').textContent = lending ? 'Elegir jugador para la cesión' : 'Cambiar o sumar jugadores';
+      const values = fieldValues();
+      form.querySelector('[data-offer-selected=ask]').innerHTML = selectedLabels(values.ask);
+      form.querySelector('[data-offer-selected=give]').innerHTML = selectedLabels(values.give);
+      const [incoming,outgoing] = isBuyer ? [values.ask,values.give] : [values.give,values.ask];
+      form.querySelector('[data-offer-summary]').innerHTML = `<h4>Recibís</h4>${assetsList(incoming,values.askNow)}
+        <h4>Entregás</h4>${assetsList(outgoing,values.payNow)}${lending ? `<p class="muted small">${loanLengths[values.loan_half_seasons] || ''}</p>
+          ${values.loan_terms ? `<p class="offer-terms-preview small">${esc(values.loan_terms)}</p>` : ''}` : ''}`;
+    }
+    form.addEventListener('input', event => {
+      const selected = event.target;
+      if (loan() && selected.name === 'ask' && selected.checked) {
+        form.querySelectorAll('input[name=ask]:checked').forEach(input => { if (input !== selected) input.checked=false; });
+      }
+      if (loan() && selected.name === 'kind') {
+        [...form.querySelectorAll('input[name=ask]:checked')].slice(1).forEach(input=>input.checked=false);
+      }
+      sync();
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const values = fieldValues(), isLoan = loan(), submit = event.submitter || form.querySelector('button[type=submit]');
+      if (submit.disabled || S.sid!==sid || S.myClub!==my) return;
+      if (isLoan && values.ask.length!==1) return toast('Elegí un jugador para la cesión.', 'error');
+      if (!isLoan && !values.ask.length && !values.give.length) return toast('Elegí al menos un jugador.', 'error');
+      const proposal = {p_ask:values.ask,p_give:values.give,p_money_give:values.money_give,p_money_ask:values.money_ask,
+        ...(isLoan ? { p_loan_terms:values.loan_terms,p_loan_half_seasons:values.loan_half_seasons } : {})};
+      submit.disabled = true;
+      try {
+        await (counter ? rpc('counter_offer',{p_offer:counter,...proposal}) : rpc('create_offer',{
+          p_season:sid,p_buyer:my,p_seller:sellerId,p_is_loan:isLoan,...proposal}));
+        if (form.isConnected) closeModal();
+        toast(counter ? 'Contraoferta enviada' : 'Oferta enviada. El otro DT tiene que responder.', 'ok');
+        mTab='ofertas'; negotiationView='waiting'; await refresh();
+      } catch (error) { err(error); }
+      finally { submit.disabled=false; }
+    });
+    sync();
   }
   A.offerModal = (sellerId, pid, loan = false) => {
-    if (!S.myClub) return toast('Necesitás dirigir un equipo para ofertar', 'error');
-    modal(`<h2>${loan ? 'Pedir cesión' : 'Nueva oferta'} a ${esc(club(sellerId)?.name)}</h2>
-      <form onsubmit="A.sendOffer(event,'${sellerId}',${loan})">${offerForm(sellerId, { ask: pid ? [pid] : [], loan, money_give: player(pid)?.value || 0 })}
-      <div class="row"><button type="submit">Enviar oferta</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`, true);
+    const p = player(pid);
+    if (!S.myClub || !p || p.club_id!==sellerId || p.loan_from_club_id || clauseQueued(pid)) return;
+    openOffer({ buyerId:S.myClub,sellerId,initial:{ players_ask:[pid],is_loan:loan,money_give:p.value || 0 }});
   };
-  const readOffer = (form) => { const f = U.numericFormData(form); return { ask: f.getAll('ask'), give: f.getAll('give'), money_give: Number(f.get('money_give') || 0), money_ask: Number(f.get('money_ask') || 0), loan_terms: f.get('loan_terms')?.trim() || null, loan_half_seasons: Number(f.get('loan_half_seasons')) }; };
-  A.sendOffer = async (e, sellerId, loan) => {
-    e.preventDefault(); const o = readOffer(e.target);
-    try { await rpc('create_offer', { p_season: S.sid, p_buyer: S.myClub, p_seller: sellerId, p_ask: o.ask, p_give: o.give, p_money_give: o.money_give, p_money_ask: o.money_ask, p_is_loan: loan, ...(loan ? { p_loan_terms: o.loan_terms, p_loan_half_seasons: o.loan_half_seasons } : {}) }); closeModal(); toast('Oferta enviada. El otro DT tiene que responder.', 'ok'); mTab = 'ofertas'; refresh(); } catch (x) { err(x); }
+  A.counterModal = oid => {
+    const initial = S.offers.find(o=>o.id===oid);
+    if (!initial || initial.status!=='pending' || initial.responder_turn!==S.myClub) return;
+    openOffer({buyerId:initial.buyer_club_id,sellerId:initial.seller_club_id,initial,counter:oid});
   };
-  A.counterModal = (oid) => {
-    const o = S.offers.find((x) => x.id === oid);
-    // el formulario siempre se expresa desde el comprador original; si soy el vendedor, invierto la vista
-    const sellerId = o.seller_club_id; const buyerId = o.buyer_club_id;
-    const check = (p, name, sel) => `<label class="check"><input type="checkbox" name="${name}" value="${p.id}" ${sel?.includes(p.id) ? 'checked' : ''}> ${U.positionBadge(p.position)} ${U.playerLabel(p)} <span class="muted tiny">${U.rating(p.overall, true)}</span></label>`;
-    modal(`<h2>Contraoferta</h2><p class="muted small">Propuesta actual: ${offerSummary(o)}</p>
-      <form onsubmit="A.sendCounter(event,'${oid}')">
-        <div class="kicker mb">Jugadores de ${esc(club(sellerId)?.name)} que pasan a ${esc(club(buyerId)?.name)}</div><div class="check-list mb">${squad(sellerId).filter((p) => !p.loan_from_club_id).map((p) => check(p, 'ask', o.players_ask)).join('')}</div>
-        ${o.is_loan ? '' : `<div class="kicker mb">Jugadores de ${esc(club(buyerId)?.name)} que pasan a ${esc(club(sellerId)?.name)}</div><div class="check-list mb">${squad(buyerId).filter((p) => !p.loan_from_club_id).map((p) => check(p, 'give', o.players_give)).join('')}</div>`}
-        <div class="fields"><div><label>Dinero que paga ${esc(club(buyerId)?.name)}</label>${U.numberInput({ name: 'money_give', min: '0', step: '100000', value: o.money_give })}</div><div><label>Dinero que paga ${esc(club(sellerId)?.name)}</label>${U.numberInput({ name: 'money_ask', min: '0', step: '100000', value: o.money_ask })}</div></div>
-        ${o.is_loan ? loanFields(o.loan_half_seasons ?? 2, o.loan_terms || '') : ''}
-        <div class="row"><button type="submit">Enviar contraoferta</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`, true);
+
+  function clauseQueued(id) {
+    return S.offers.some(o => o.status==='accepted' && o.is_release_clause && o.players_ask.includes(id));
+  }
+  U.marketPlayerActions = (p, loan = false) => {
+    if (!S.myClub || S.myClub===p.club_id || !p.club_id || p.loan_from_club_id || S.season?.status!=='active' || S.season.historical) return '';
+    if (clauseQueued(p.id)) return '<span class="badge amber">Cláusula en espera</span>';
+    return `<span class="market-player-actions"><button class="sm" onclick="A.offerModal('${p.club_id}','${p.id}',${loan})">${loan?'Pedir cesión':'Ofertar'}</button>
+      ${Number(p.release_clause)>0 ? `<button class="sm danger" onclick="A.releaseClause('${p.id}')">Cláusula</button>` : ''}</span>`;
   };
-  A.sendCounter = async (e, oid) => { e.preventDefault(); const o = readOffer(e.target); try { await rpc('counter_offer', { p_offer: oid, p_ask: o.ask, p_give: o.give, p_money_give: o.money_give, p_money_ask: o.money_ask, ...(o.loan_half_seasons ? { p_loan_terms: o.loan_terms, p_loan_half_seasons: o.loan_half_seasons } : {}) }); closeModal(); toast('Contraoferta enviada', 'ok'); refresh(); } catch (x) { err(x); } };
+  A.releaseClause = pid => {
+    const p = player(pid), sid = S.sid, buyer = S.myClub;
+    if (!p || !buyer || p.club_id===buyer || clauseQueued(pid) || !(Number(p.release_clause)>0)) return;
+    const amount=Number(p.release_clause), budget=available(buyer), open=S.season.market_open;
+    const seller=club(p.club_id)?.name || 'el club de origen';
+    modal(`<div class="clause-modal"><h2>Pagar cláusula de rescisión</h2>
+      <div class="clause-player">${U.playerLabel(p,48)} ${U.positionBadge(p.position)} ${U.rating(p.overall,true)}</div>
+      <div class="clause-route">${clubLabel(p.club_id,false)} <span aria-hidden="true">→</span> ${clubLabel(buyer,false)}</div>
+      <dl class="clause-cost"><dt>Pago a ${esc(seller)}</dt><dd>${fmt(amount)}</dd></dl>
+      <dl class="clause-impact"><div><dt>Saldo ${open?'restante':'libre tras reservar'}</dt><dd>${amount>budget?'Saldo insuficiente':fmt(budget-amount)}</dd></div>
+        <div><dt>Plantel tras el fichaje</dt><dd>${squad(buyer).length+1}/${cfg().squad_limit}</dd></div></dl>
+      <p class="small muted">${open?'El jugador se incorpora al confirmar el pago.':'El saldo y el cupo quedan reservados. El jugador sigue en su club hasta que reabra el mercado.'}</p>
+      <div class="offer-footer"><button class="secondary" type="button" onclick="U.closeModal()">Volver</button>
+        <button type="button" id="clause-confirm" ${amount>budget?'disabled':''}>${open?'Pagar y fichar':'Confirmar cláusula'}</button></div></div>`);
+    const submit=$('#clause-confirm');
+    submit.onclick=async()=>{
+      if(submit.disabled || S.sid!==sid || S.myClub!==buyer) return;
+      submit.disabled=true;
+      try {
+        const id=await rpc('pay_release_clause',{p_season:sid,p_buyer:buyer,p_player:pid,p_amount:amount});
+        if (submit.isConnected) closeModal();
+        await refresh();
+        toast(S.offers.some(o=>o.id===id&&o.status==='executed')?'Fichaje confirmado':'Cláusula registrada en lista de espera','ok');
+      } catch (error) { err(error); }
+      finally { submit.disabled=false; }
+    };
+  };
   A.respond = async (oid, accept) => {
     const offer = S.offers.find(o => o.id === oid);
     const terms = offer?.loan_terms, schedule = offer && loanSchedule(offer);
@@ -262,7 +401,7 @@
     } else if (active === 'estadio') {
       write(U.stadiumCard(c, false));
     } else if (active === 'plantel') {
-      write(`<section class="card"><p class="muted small">Podés editar valor, dorsal y estado en el mercado. Liberar un jugador es gratis y sin compensación.</p>${U.squadTable(my, { actions: p => p.loan_from_club_id ? '<span class="muted tiny">cedido</span>' : `<button class="sm secondary" onclick="A.editMyPlayer('${p.id}')">Editar</button> <button class="sm ghost" onclick="A.release('${p.id}')">Liberar</button>` })}</section>`);
+      write(`<section class="card"><p class="muted small">Podés editar valor, dorsal y estado en el mercado. Liberar un jugador es gratis y sin compensación.</p>${U.squadTable(my, { showClause:true, actions: p => p.loan_from_club_id ? '<span class="muted tiny">cedido</span>' : `<button class="sm secondary" onclick="A.editMyPlayer('${p.id}')">Editar</button> <button class="sm ghost" onclick="A.release('${p.id}')">Liberar</button>` })}</section>`);
     } else if (active === 'gimnasio') {
       await renderGym(my, host, write, current);
     } else if (active === 'caja') {
@@ -348,9 +487,12 @@
     const p = player(pid);
     modal(`<h2>${U.playerLabel(p)}</h2><form onsubmit="A.saveMyPlayer(event,'${pid}')">
       <div class="fields"><div><label>Valor (${U.CUR})</label>${U.numberInput({ name: 'value', min: '0', step: '1', value: p.value ?? 0, required: true })}</div><div><label>Dorsal</label>${U.numberInput({ name: 'number', min: '1', max: '99', value: p.number ?? '' })}</div></div>
+      <div class="field"><label for="player-release-clause">Cláusula de rescisión (${U.CUR})</label>
+        ${U.numberInput({ id:'player-release-clause',name:'clause',min:1,max:9999999999999,step:1,value:p.release_clause ?? '' })}
+        <p class="help">Dejá el importe vacío para quitar la cláusula.</p></div>
       <label class="check mb"><input type="checkbox" name="transfer" ${p.transfer_listed ? 'checked' : ''}> Transferible (aparece en el mercado)</label>
       <label class="check mb"><input type="checkbox" name="loan" ${p.loan_listed ? 'checked' : ''}> Cedible a préstamo</label>
       <div class="row"><button type="submit">Guardar</button><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button></div></form>`);
   };
-  A.saveMyPlayer = async (e, pid) => { e.preventDefault(); const f = U.numericFormData(e.target); try { await rpc('update_my_player', { p_player: pid, p_season: S.sid, p_price: Number(f.get('value')), p_number: f.get('number') ? Number(f.get('number')) : null, p_transfer: !!f.get('transfer'), p_loan: !!f.get('loan') }); closeModal(); toast('Guardado', 'ok'); refresh(); } catch (x) { err(x); } };
+  A.saveMyPlayer = async (e, pid) => { e.preventDefault(); const f = U.numericFormData(e.target); try { await rpc('update_my_player', { p_player: pid, p_season: S.sid, p_price: Number(f.get('value')), p_number: f.get('number') ? Number(f.get('number')) : null, p_transfer: !!f.get('transfer'), p_loan: !!f.get('loan'), p_release_clause:f.get('clause') ? Number(f.get('clause')) : null }); closeModal(); toast('Guardado', 'ok'); refresh(); } catch (x) { err(x); } };
 })();

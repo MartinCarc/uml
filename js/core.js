@@ -198,6 +198,7 @@ window.U = (() => {
       const p = S.profile; const initials = (p?.username || '?').slice(0, 1).toUpperCase();
       ub.innerHTML = `<a href="#/perfil" class="avatar" title="Mi perfil">${p?.avatar_url ? `<img src="${esc(p.avatar_url)}">` : initials}</a><a href="#/perfil" style="color:#fff;font-weight:600">${esc(p?.username || '')}</a>${isAdmin() ? '<span class="badge white">admin</span>' : (p?.is_simulator ? '<span class="badge white">sim</span>' : '')}${S.sid ? `<a class="btn secondary sm" data-community-notices href="#/s/${S.sid}/avisos">Avisos</a>` : ''}<button class="secondary sm" onclick="A.logout()">Salir</button>`;
     } else ub.innerHTML = `<a class="btn sm" href="#/login">Ingresar</a>`;
+    U.paintNoticeBadge?.();
   }
   document.addEventListener('click', event => {
     const summary = event.target.closest('#nav .nav-group > summary');

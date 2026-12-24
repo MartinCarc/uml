@@ -93,7 +93,7 @@
           <div class="of-compare-overall">${rating(p.overall, true)}<small>Media</small></div></div>` : '';
       });
       swap.disabled = !selected.every(Boolean);
-      statsHost.innerHTML = swap.disabled ? '<div class="card empty">Elegí un jugador en cada buscador.</div>' : compareStats(selected);
+      statsHost.innerHTML = swap.disabled ? '<div class="card empty">Elegí un jugador en cada buscador.</div>' : compareStats(selected)+compareCards(selected);
     };
     const hash = location.hash;
     cards.forEach((card, i) => {
@@ -149,6 +149,21 @@
         ${keys.map(key => `<tr><td>${value(stats[0][key], stats[1][key])}</td><th scope="row">${key}</th><td>${value(stats[1][key], stats[0][key])}</td></tr>`).join('')}</tbody>`).join('')}
       </table></section>`;
   }
+  function compareCards(players) {
+    const groups=players.map(p=>U.pesCardGroups(p.data?.cards ?? p.cards));
+    const renderCards = (own, rival) => {
+      if (own===null) return '<p class="small muted">Tarjetas pendientes de cargar.</p>';
+      if (!own.length) return '<p class="small muted">Sin tarjetas.</p>';
+      return `<ul class="pes-card-list">${own.map(({name,code})=>{
+        const tag=rival===null ? '' : rival.some(card=>card.code===code) ? 'En común' : 'Exclusiva';
+        return `<li><span class="badge">${esc(code)}</span><span>${esc(name)}</span>${tag ? `<small class="badge ${tag==='En común'?'green':'blue'}">${tag}</small>` : ''}</li>`;
+      }).join('')}</ul>`;
+    };
+    return `<section class="card of-compare-cards"><h2>Tarjetas especiales</h2>${groups[0].map(({title,cards},index)=>
+      `<section><h3>${title}</h3><div class="of-compare-card-grid">${[cards,groups[1][index].cards].map((own,i)=>
+        `<div><b>${esc(players[i].name)}</b>${renderCards(own,groups[1-i][index].cards)}</div>`).join('')}</div></section>`).join('')}</section>`;
+  }
+
   async function detail(id,token){
     if(!version)throw new Error('Todavía no hay un Option File cargado.');
     const entry=await q(db().from('option_file_entries').select('*').eq('version_id',version.id).eq('pes_id',id).single());

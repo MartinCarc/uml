@@ -103,3 +103,93 @@
   .auction-lot-player { grid-row:1 / 3; }
   .auction-expanded { padding:9px; }
 }
+
+/* Negociaciones, cesiones y cláusulas */
+.notice-count {
+  display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px;
+  padding:0 4px; border-radius:999px; background:var(--red); color:white; font-weight:800;
+  font-size:11px; font-variant-numeric:tabular-nums;
+}
+.neg-tabs { margin-bottom:10px; }
+.neg-tabs button { display:flex; justify-content:space-between; align-items:center; }
+.neg-tabs button span { padding:1px 5px; border-radius:10px; color:var(--navy); background:var(--card); font-size:.75rem; }
+.neg-list:not([hidden]) { display:grid; gap:7px; }
+.neg-card { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.neg-card[open] { border-color:var(--blue); }
+.neg-card summary { cursor:pointer; list-style:none; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:9px; align-items:center; padding:9px 10px; }
+.neg-card summary::-webkit-details-marker { display:none; }
+.neg-card[open] summary,.neg-card summary:hover { background:var(--bg); }
+.neg-card summary:focus-visible { outline-offset:-3px; }
+.neg-club { display:flex; align-items:center; gap:8px; min-width:0; }
+.neg-club .crest,.neg-crest { width:34px; height:34px; flex:none; }
+.neg-crest { display:grid; place-items:center; border-radius:8px; background:var(--tint); color:var(--navy); font-size:11px; font-weight:700; }
+.neg-club small,.neg-state time { display:block; color:var(--muted); font-size:.75rem; }
+.neg-club strong { color:var(--navy); overflow-wrap:anywhere; }
+.neg-player { display:inline-flex; flex-wrap:wrap; align-items:center; gap:5px; max-width:100%; }
+.neg-state { display:grid; justify-items:end; gap:3px; }
+.neg-chevron { color:var(--blue); }
+.neg-card[open] .neg-chevron { transform:rotate(180deg); }
+.neg-detail { padding:10px; border-top:1px solid var(--line); display:grid; gap:8px; }
+.neg-assets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.neg-assets section,.neg-empty { background:var(--bg); border-radius:8px; padding:8px; }
+.neg-assets h4,.offer-review h4 { color:var(--muted); font-size:.78rem; margin:0 0 3px; }
+.neg-assets ul,.offer-review ul { list-style:none; padding:0; margin:0; display:grid; gap:4px; }
+.neg-detail p,.neg-empty { margin:0; }
+.market-player-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:5px; }
+.market-player-actions button { white-space:nowrap; }
+.player-clause-strip:not(:empty) { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:7px; margin:0 0 12px; padding:9px 12px; background:var(--tint); border-radius:8px; }
+.player-clause-strip b { color:var(--navy); }
+.player-season-tabs { margin-bottom:7px; }
+.player-history-table td,.player-history-table th { padding:5px 6px; }
+.player-history-table td:last-child { white-space:nowrap; }
+.of-compare-cards>section+section { margin-top:12px; }
+.of-compare-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.of-compare-card-grid>div { background:var(--bg); padding:8px; border-radius:8px; min-width:0; }
+.of-compare-card-grid li { flex-wrap:wrap; }
+
+.offer-builder>p { margin-bottom:11px; }
+.offer-layout { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:12px; align-items:start; }
+.offer-fields { display:grid; gap:8px; }
+.offer-fields [hidden] { display:none; }
+.offer-fields .field { margin:0; }
+.offer-block,.offer-review { padding:9px; border:1px solid var(--line); border-radius:9px; }
+.offer-block h3,.offer-review h3 { margin:0 0 5px; }
+.offer-selected:not(:empty) { background:var(--tint); border-radius:7px; padding:5px 7px; display:grid; gap:4px; }
+.offer-block summary { padding:6px 0 0; color:var(--blue); font-weight:700; font-size:.83rem; cursor:pointer; }
+.offer-roster { display:grid; max-height:220px; overflow-y:auto; }
+.offer-roster label { padding:4px 2px; margin:0; border-bottom:1px solid var(--line); }
+.offer-roster input { width:auto; }
+.offer-money-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.offer-loan { border:0; padding:0; margin:0; min-width:0; }
+.offer-loan:not([hidden]) { display:grid; gap:8px; }
+.offer-review { background:var(--bg); }
+.offer-review p { margin:6px 0 0; }
+.offer-review h4:not(:first-child) { margin-top:8px; }
+.offer-terms-preview { white-space:pre-wrap; overflow-wrap:anywhere; }
+.offer-footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; padding-top:9px; margin-top:9px; border-top:1px solid var(--line); }
+
+.clause-modal { display:grid; gap:10px; }
+.clause-modal h2,.clause-modal p,.clause-modal dl,.clause-modal dd,.clause-modal .offer-footer { margin:0; }
+.clause-player,.clause-route { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.clause-player .player-label { font-size:1.1rem; font-weight:750; }
+.clause-route { padding:8px 10px; border:1px solid var(--line); border-radius:8px; justify-content:center; }
+.clause-route .club { font-weight:650; }
+.clause-cost { padding:9px 12px; background:var(--tint); border-radius:8px; }
+.clause-cost dd { font:800 32px/1.12 var(--display); color:var(--navy); }
+.clause-cost dt,.clause-impact dt { font-size:.78rem; color:var(--muted); }
+.clause-impact { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.clause-impact>div { padding:7px 9px; background:var(--bg); border-radius:7px; }
+.clause-impact dd { font-weight:750; }
+@media(max-width:600px) {
+  .neg-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); overflow:visible; }
+  .neg-tabs button { text-align:left; white-space:normal; padding:6px 8px; }
+  .neg-assets,.offer-layout,.of-compare-card-grid { grid-template-columns:minmax(0,1fr); }
+  .neg-actions > :first-child { flex-basis:100%; justify-content:center; }
+  .neg-state .badge { font-size:10px; }
+  .clause-modal .offer-footer button { flex:1; justify-content:center; }
+}
+#modal-card:has(.clause-modal) { --clause-padding:22px; }
+.clause-modal h2 {
+  background:var(--navy); color:white; padding:13px 52px 13px var(--clause-padding);
+  margin:calc(-1 * var(--clause-padding)) calc(-1 * var(--clause-padding)) 1px;
+}
