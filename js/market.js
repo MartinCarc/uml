@@ -61,6 +61,7 @@
       <section class="card"><div class="row between mb"><h2 class="market-heading">${[...catalogTabs,...trackingTabs].find(([key]) => key === tab)[1]}</h2>${catalog ? '<span id="market-count" class="muted small" role="status"></span>' : ''}</div>
       ${catalog ? body + marketFilterFields(catalog.price) : ['historial','ofertas'].includes(tab) ? body : `<div class="table-wrap">${body}</div>`}</section>`;
     if (catalog) bindMarketFilters(catalog, tab);
+    if (tab==='historial') mountTransferReactions($('#app'));
     if (tab==='ofertas') {
       const tabs=[...document.querySelectorAll('[data-neg-view]')];
       tabs.forEach(button=>button.onclick=()=>{
@@ -151,10 +152,82 @@
     const transfers = sides.flatMap((side, i) => side.ids.length || side.money > 0 ? [{ side, left: i === 1 }] : []);
     const movement = ({side, left}) => `<span class="transfer-move${left ? ' is-return' : ''}">${transferArrow(left)}<span><span class="sr-only">${name(side)} ofrece </span>${assets(side, false)}</span></span>`;
     const line = ({side}) => `<li><b>${name(side)}</b> ${o.is_loan && side === seller && side.ids.length ? 'cede a' : side.ids.length ? 'ofrece a' : 'paga'} ${assets(side, true)}.</li>`;
-    return `<details class="transfer-card"><summary class="transfer-summary">
+    return `<article class="transfer-entry"><details class="transfer-card"><summary class="transfer-summary">
       ${badge(sides[0])}<span class="transfer-moves">${transfers.map(movement).join('')}</span>${badge(sides[1])}
       <span class="transfer-meta"><span class="badge ${o.is_loan ? 'amber' : 'blue'}">${kind}</span><time class="small muted">${date(o.executed_at || o.created_at)}</time><span class="transfer-chevron" aria-hidden="true">⌄</span></span>
-      </summary><div class="transfer-detail"><ul>${transfers.map(line).join('')}</ul>${loanTerms(o)}</div></details>`;
+      </summary><div class="transfer-detail"><ul>${transfers.map(line).join('')}</ul>${loanTerms(o)}</div></details>
+      <div class="transfer-reactions" data-transfer-reactions="${esc(o.id)}" hidden></div></article>`;
+  }
+  const transferEmojis = [
+    ['👍','Me gusta'], ['👎','No me gusta'], ['👏','Aplausos'], ['🔥','Fuego'],
+    ['💸','Dinero volando'], ['💨','Veloz'], ['😂','Risa'], ['😭','Llanto'], ['😡','Enojo']
+  ];
+  async function mountTransferReactions(host) {
+    const entries = new Map([...host.querySelectorAll('[data-transfer-reactions]')]
+      .map(node => [node.dataset.transferReactions, node]));
+    if (!entries.size) return;
+    let rows;
+    try {
+      rows = await rpc('transfer_reaction_totals', {p_offers: [...entries.keys()]});
+    } catch (_) {
+      if (entries.values().next().value.isConnected) {
+        const message = document.createElement('p');
+        message.className = 'small muted';
+        message.textContent = 'No se pudieron cargar las reacciones.';
+        host.querySelector('.market-transfers')?.before(message);
+      }
+      return;
+    }
+    for (const row of rows || []) {
+      const entry = entries.get(row.offer_id);
+      if (entry?.isConnected) renderTransferReactions(entry, row);
+    }
+  }
+  function renderTransferReactions(entry, row, restoreFocus = false) {
+    const reactions = transferEmojis.filter(([emoji]) => row.counts[emoji] > 0);
+    entry.hidden = !row.can_react && !reactions.length;
+    entry.innerHTML = `<div class="transfer-reaction-bar">${reactions.map(([emoji,label]) => {
+      const count = row.counts[emoji];
+      const text = `${emoji} <span>${count}</span>`;
+      const description = `${label} · ${count} ${count===1?'reacción':'reacciones'}`;
+      return row.can_react
+        ? `<button type="button" class="secondary sm" data-reaction="${emoji}" aria-label="${description}" aria-pressed="${row.mine===emoji}">${text}</button>`
+        : `<span class="transfer-reaction-count" aria-label="${description}">${text}</span>`;
+    }).join('')}${row.can_react ? '<button type="button" class="secondary sm" data-reaction-toggle aria-expanded="false">😊 Reaccionar</button>' : ''}</div>
+    ${row.can_react ? `<div class="transfer-reaction-picker" role="group" aria-label="Elegí una reacción" hidden>
+      ${transferEmojis.map(([emoji,label]) => `<button type="button" class="secondary sm" data-reaction="${emoji}" aria-label="${label}" title="${label}" aria-pressed="${row.mine===emoji}">${emoji}</button>`).join('')}
+    </div>` : ''}`;
+    if (!row.can_react) return;
+    const toggle = entry.querySelector('[data-reaction-toggle]');
+    const picker = entry.querySelector('.transfer-reaction-picker');
+    const setOpen = open => {
+      toggle.setAttribute('aria-expanded', String(open));
+      picker.hidden = !open;
+    };
+    toggle.onclick = () => setOpen(picker.hidden);
+    entry.onkeydown = event => {
+      if (event.key === 'Escape' && !picker.hidden) {
+        event.stopPropagation();
+        setOpen(false);
+        toggle.focus();
+      }
+    };
+    if (restoreFocus) (entry.querySelector('.transfer-reaction-bar [aria-pressed="true"]') || toggle).focus();
+    const buttons = [...entry.querySelectorAll('button')];
+    entry.querySelectorAll('[data-reaction]').forEach(button => button.onclick=async () => {
+      const emoji = button.dataset.reaction;
+      buttons.forEach(item => item.disabled=true);
+      try {
+        const [updated] = await rpc('transfer_reaction_set', {p_offer: row.offer_id,p_emoji: row.mine===emoji?null:emoji});
+        if (entry.isConnected && updated) {
+          renderTransferReactions(entry, updated, true);
+          return;
+        }
+      } catch (error) {
+        if (entry.isConnected) err(error);
+      }
+      buttons.forEach(item => item.disabled=false);
+    });
   }
   function offerSummary(o) {
     const names = (ids) => (ids || []).map((id) => `<b>${U.playerLabel(player(id))}</b>`).join(', ');

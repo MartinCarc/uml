@@ -1,10 +1,10 @@
-UML · Sorteos programados
+UML · Reacciones en Últimos pases
 
-1. En Supabase → SQL Editor, ejecutá 20261224_sorteos_programados.sql en una consulta nueva.
-2. En otra consulta ejecutá 20261224_sorteos_scheduler.sql. El resultado sorteos_automaticos_configurados debe ser true.
-3. Subí index.html y js/community.js a la rama main del repositorio, en sus rutas respectivas.
-4. En Vercel → Deployments, comprobá que el nuevo commit esté Ready y marcado como Production.
+1. En Supabase → SQL Editor, abrí una consulta nueva y ejecutá
+   supabase/migrations/20261225_transfer_reactions.sql.
+2. Subí index.html, js/market.js y assets/market-update.css a main en sus rutas originales.
+3. En Vercel → Deployments, verificá que el commit nuevo figure Ready y Production.
+4. Abrí Mercado → Últimos pases con una cuenta que tenga un equipo asignado. Tocá Reaccionar,
+   elegí un emoji y comprobá que al tocarlo de nuevo se quite.
 
-Los sorteos programados se procesan en el siguiente ciclo del planificador, que corre cada minuto.
-El sorteo requiere 18 premios y 18 equipos. Si no se puede completar, queda pendiente de revisión sin adjudicaciones ni cargos.
-En un premio de jugador a elección del DT, el administrador incorpora al jugador mediante el flujo habitual de plantel.
+Emojis en orden: 👍 👎 👏 🔥 💸 💨 😂 😭 😡

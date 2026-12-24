@@ -1,7 +1,7 @@
 /* Últimos pases */
 .market-transfers { display:grid; gap:8px; }
-.transfer-card { border:1px solid var(--line); border-radius:11px; background:var(--card); }
-.transfer-card[open] { border-color:var(--muted2); }
+.transfer-entry { border:1px solid var(--line); border-radius:11px; background:var(--card); }
+.transfer-entry:has(.transfer-card[open]) { border-color:var(--muted2); }
 .transfer-summary {
   display:grid; grid-template-columns:46px minmax(0,1fr) 46px 155px; align-items:center;
   gap:12px; padding:10px 14px; cursor:pointer; list-style:none;
@@ -27,6 +27,16 @@
 .transfer-detail li + li { margin-top:4px; }
 .transfer-terms { margin-top:8px; padding:8px 10px; background:var(--tint); border-radius:7px; overflow-wrap:anywhere; }
 .transfer-terms div { white-space:pre-wrap; }
+
+/* Reacciones en pases concretados */
+.transfer-reactions { padding:0 14px 9px; }
+.transfer-reactions[hidden], .transfer-reaction-picker[hidden] { display:none; }
+.transfer-reaction-bar, .transfer-reaction-picker { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.transfer-reaction-picker { padding:7px; margin-top:6px; background:var(--bg); border-radius:8px; }
+.transfer-reactions button, .transfer-reaction-count { min-height:26px; padding:3px 8px; font-size:.82rem; }
+.transfer-reaction-count { background:var(--tint); border-radius:8px; color:var(--navy); }
+.transfer-reactions button[aria-pressed="true"] { background:var(--blue); color:#fff; }
+.transfer-card[open] + .transfer-reactions { padding-top:7px; }
 
 /* Comparador del Option File */
 .of-compare-pickers { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:start; gap:12px; margin-bottom:14px; }
