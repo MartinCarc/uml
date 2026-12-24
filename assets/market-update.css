@@ -49,6 +49,9 @@
 .of-compare-gap { margin-left:4px; font-size:.77rem; font-weight:750; white-space:nowrap; }
 .of-compare-gap.higher { color:var(--green); }
 .of-compare-gap.lower { color:var(--red); }
+.gym-player-actions { gap:4px; flex-wrap:nowrap; }
+.gym-calculation-table th[scope="row"] { color:var(--text); background:transparent; font-size:inherit; letter-spacing:0; text-transform:none; }
+.gym-gain { color:var(--green); font-weight:700; }
 
 /* Subastas */
 .auction-lots { background:var(--card); border:1px solid var(--line); border-radius:12px; }

@@ -439,7 +439,10 @@
     const canTrain = !S.season.historical && ['active','draft'].includes(S.season.status);
     const summary = open ? 'La mejora se aplica al instante.' : 'Se paga ahora y la mejora se aplica al abrir el próximo mercado.';
     write(`<div class="gym-layout"><section class="card"><h2>Jugadores elegibles</h2>
-      ${sessions.length ? `<div class="table-wrap"><table class="gym-player-table"><thead><tr><th>Jugador</th><th class="num">Media</th><th class="num" title="Entrenamientos restantes">Restan</th><th aria-label="Acciones"></th></tr></thead><tbody>${sessions.map(({p,remaining})=>`<tr><td><b>${U.playerLabel(p)}</b> ${U.positionBadge(p.position)}<small class="muted gym-age">${p.age} años</small></td><td class="num">${U.rating(p.overall,true)}</td><td class="num">${remaining}</td><td class="right"><button class="sm secondary" type="button" data-gym-player="${p.id}" aria-label="Elegir a ${esc(p.name)}">Elegir</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No tenés jugadores elegibles de 16 a 26 años.</div>'}</section>
+      ${sessions.length ? `<div class="table-wrap"><table class="gym-player-table"><thead><tr><th>Jugador</th><th class="num">Media</th><th class="num" title="Entrenamientos restantes">Restan</th><th aria-label="Acciones"></th></tr></thead><tbody>${sessions.map(({p,remaining,pending})=>`<tr><td><b>${U.playerLabel(p)}</b> ${U.positionBadge(p.position)}<small class="muted gym-age">${p.age} años</small></td><td class="num">${U.rating(p.overall,true)}</td><td class="num">${remaining}</td><td><div class="row end gym-player-actions">
+        <button class="sm secondary" type="button" data-gym-player="${p.id}" aria-label="Elegir a ${esc(p.name)}">Elegir</button>
+        <button class="sm secondary" type="button" data-gym-calculate aria-label="Calcular para ${esc(p.name)}"${remaining || pending ? '' : ' disabled'}>Calcular</button>
+      </div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No tenés jugadores elegibles de 16 a 26 años.</div>'}</section>
       <aside class="gym-side"><section class="card tint" id="gym-selected" aria-label="Jugador seleccionado"${sessions.length ? '' : ' hidden'}></section>
       <section class="card"><h2>Cómo funciona</h2><dl class="team-facts"><div><dt>Mejora</dt><dd>+1 por sesión, con tope 99. Portería sube en arqueros y queda en 50 en jugadores de campo. La media se recalcula con PES.</dd></div><div><dt>Aplicación</dt><dd>${summary}</dd></div><div><dt>Costo por sesión</dt><dd>${fmtM(cost)} al UML Bank</dd></div>${gymBands.map(({min,max,limit})=>`<div><dt>${min}–${max} años</dt><dd>${limit} ${limit === 1 ? 'sesión' : 'sesiones'} por temporada</dd></div>`).join('')}<div><dt>Vales habituales</dt><dd>${vouchers} disponibles</dd></div></dl>
       <p class="muted small">Los vales de sorteo se usan en <a href="${teamLink('premios')}">Mis premios</a>.</p></section></aside></div>`);
@@ -459,7 +462,56 @@
       select(sessions[index]);
       if (matchMedia('(max-width:680px)').matches) panel.scrollIntoView({block:'nearest'});
     }));
+    host.querySelectorAll('[data-gym-calculate]').forEach((button, index) => {
+      button.onclick = () => calculateTraining(sessions[index]);
+    });
     select(sessions.find(x=>x.remaining) || sessions[0]);
+  }
+  function calculateTraining({p, remaining, pending}) {
+    const goalkeeper = p.position === 'ARQ';
+    const original = Object.fromEntries(Object.entries(PES13.ABILITIES).map(([key, [, label]]) =>
+      [key, p.stats?.[label]]));
+    const source = p.option_file_data?.position === p.position ? p.option_file_data.source_position : null;
+    const defaultPosition = p.position === 'DFC' ? 'CB' : Object.keys(PES13.POS).find(key => PES13.POS[key] === p.position);
+    const position = source || defaultPosition;
+    const formula = position === 'SW' ? 'SWP' : position;
+    const complete = Object.entries(original).every(([key, value]) =>
+      (!goalkeeper && key === 'GoalKeepingSkill') || (Number.isInteger(value) && value >= 0 && value <= 99));
+    const title = `<h2>Calcular gimnasio · ${esc(p.name)}</h2>`;
+    if (!complete || !Object.hasOwn(PES13.FORMULAS, formula)) {
+      modal(title + '<p>Faltan habilidades PES completas o una posición natural válida para calcular la mejora.</p>');
+      return;
+    }
+
+    modal(title + `<p class="muted small">Simulación de gimnasio habitual. No aplica entrenamientos ni genera cobros.</p>
+      <div class="field"><label for="gym-calculate-sessions">Sesiones a simular</label>
+        <select id="gym-calculate-sessions">${Array.from({length: remaining + 1}, (_, count) =>
+          opt(count, count === 1 ? '1 sesión nueva' : `${count} sesiones nuevas`, remaining ? 1 : 0)).join('')}</select></div>
+      ${pending ? `<p class="small muted">La proyección incluye ${pending} ${pending === 1 ? 'sesión pendiente' : 'sesiones pendientes'} de aplicar.</p>` : ''}
+      <p id="gym-calculate-overall" aria-live="polite"></p>
+      <div class="table-wrap"><table class="gym-calculation-table">
+        <thead><tr><th scope="col">Habilidad</th><th scope="col" class="num">Actual</th><th scope="col" class="num">Proyectada</th><th scope="col" class="num">Cambio</th></tr></thead>
+        <tbody id="gym-calculate-stats"></tbody></table></div>`);
+    const select = $('#gym-calculate-sessions');
+    const change = (before, after) => {
+      if (before == null || before === after) return '—';
+      const difference = after - before;
+      return `<span class="${difference > 0 ? 'gym-gain' : ''}">${difference > 0 ? '+' : ''}${difference}</span>`;
+    };
+    const render = () => {
+      const sessions = Number(select.value) + pending;
+      const projected = sessions ? Object.fromEntries(Object.entries(original).map(([key, value]) =>
+        [key, !goalkeeper && key === 'GoalKeepingSkill' ? 50 : Math.min(99, value + sessions)])) : original;
+      const overall = sessions ? PES13.rating(projected, formula) : p.overall;
+      const before = PES13.stats(original), after = PES13.stats(projected);
+      $('#gym-calculate-overall').innerHTML = `<b>Media PES</b> ${U.rating(p.overall,true)} → ${U.rating(overall,true)} ${change(p.overall, overall)}`;
+      $('#gym-calculate-stats').innerHTML = U.PES_ABILITY_GROUPS.map(([group, keys]) =>
+        `<tr><th colspan="4">${group}</th></tr>${keys.map(key =>
+          `<tr><th scope="row">${key}</th><td class="num">${before[key] ?? '—'}</td><td class="num">${after[key] ?? '—'}</td><td class="num">${change(before[key], after[key])}</td></tr>`
+        ).join('')}`).join('');
+    };
+    select.onchange = render;
+    render();
   }
   function reviewTraining({p,remaining}, voucher, cost, open, current) {
     const season = S.sid;
