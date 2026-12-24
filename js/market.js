@@ -160,7 +160,7 @@
   }
   const transferEmojis = [
     ['👍','Me gusta'], ['👎','No me gusta'], ['👏','Aplausos'], ['🔥','Fuego'],
-    ['💸','Dinero volando'], ['💨','Veloz'], ['😂','Risa'], ['😭','Llanto'], ['😡','Enojo']
+    ['💸','Dinero volando'], ['💨','Humo'], ['😂','Risa'], ['😭','Llanto'], ['😡','Enojo']
   ];
   async function mountTransferReactions(host) {
     const entries = new Map([...host.querySelectorAll('[data-transfer-reactions]')]
