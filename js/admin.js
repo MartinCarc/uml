@@ -284,6 +284,8 @@
   A.pFilter = (v) => { pFilter = v; U.route(); };
   async function tabPlayers() {
     const list = S.players.filter((p) => !pFilter || p.club_id === pFilter || (pFilter === 'free' && !p.club_id));
+    const active = S.season.status === 'active';
+    const canImport = !S.season.historical && ['draft','active'].includes(S.season.status) && S.seasonTeams.length > 0;
     const teamOpts = (sel) => `<option value="">— Agente libre —</option>${S.seasonTeams.map((t) => opt(t.club_id, club(t.club_id)?.name, sel)).join('')}`;
     return `<div class="grid c2">
       <div class="card"><h3>Agregar jugador manualmente</h3><form onsubmit="A.addPlayer(event)">
@@ -293,7 +295,10 @@
         <button type="submit">Agregar</button></form></div>
       <div class="card"><h3>Importar varios</h3><p class="muted small">Un jugador por línea: <code>Nombre, POS, Edad, Media, Valor, Dorsal</code>. POS: ${Object.keys(POS).join(' ')}. Ej: <code>Lautaro Martínez, DC, 29, 88, 60000000, 10</code></p>
         <form onsubmit="A.importPlayers(event)"><div class="field"><textarea name="text" rows="7"></textarea></div><div class="field"><label>Asignar a</label><select name="club_id">${teamOpts('')}</select></div><button type="submit">Importar</button></form></div></div>
-      <div class="card"><h3>Elegir desde Option File</h3><p class="small muted">Importá el plantel de un club del EDIT o seleccioná jugadores. Revisá valores y dorsales antes de confirmar.</p>${S.season.status === 'draft' ? `<div class="row"><select id="of-destination" aria-label="Equipo UML de destino" style="width:auto">${S.seasonTeams.map(t=>opt(t.club_id,club(t.club_id)?.name,'')).join('')}</select><button onclick="U.openOptionFileSquad(document.querySelector('#of-destination').value)">Elegir jugadores</button></div>` : '<p class="small muted">El armado inicial está disponible en temporadas en preparación.</p>'}<a href="#/option-file">Consultar Option File</a></div>
+      <div class="card"><h3>Elegir desde Option File</h3>
+        <p class="small muted">${active?'Buscá un jugador del OF y agregalo al plantel que elijas. Revisá su valor y dorsal antes de confirmar.':'Importá el plantel de un club del EDIT o seleccioná jugadores. Revisá valores y dorsales antes de confirmar.'}</p>
+        ${canImport ? `<div class="row"><select id="of-destination" aria-label="Equipo UML de destino" style="width:auto">${S.seasonTeams.map(t=>opt(t.club_id,club(t.club_id)?.name,'')).join('')}</select><button onclick="U.openOptionFileSquad(document.querySelector('#of-destination').value)">${active?'Elegir jugador':'Elegir jugadores'}</button></div>` : '<p class="small muted">Disponible en temporadas activas o en preparación con equipos asignados.</p>'}
+        <a href="#/option-file">Consultar Option File</a></div>
       <div class="card"><div class="row between"><h3 style="margin:0">Jugadores (${list.length})</h3><select style="width:auto" onchange="A.pFilter(this.value)"><option value="">Todos</option><option value="free" ${pFilter === 'free' ? 'selected' : ''}>Agentes libres</option>${S.seasonTeams.map((t) => opt(t.club_id, club(t.club_id)?.name, pFilter)).join('')}</select></div>
       <div class="table-wrap mt"><table><thead><tr><th>Jugador</th><th>Pos</th><th>Equipo</th><th class="num">Edad</th><th class="num">Media</th><th class="num">#</th><th></th></tr></thead><tbody>
       ${list.map((p) => `<tr><td><b>${U.playerLabel(p)}</b>${p.loan_from_club_id ? ' <span class="badge amber">cedido</span>' : ''}</td><td>${U.positionBadge(p.position)}</td><td><select style="width:auto;max-width:150px" onchange="A.movePlayer('${p.id}', this.value)">${teamOpts(p.club_id)}</select></td><td class="num">${p.age}</td><td class="num">${U.rating(p.overall, true)}</td><td class="num">${p.number ?? ''}</td><td class="right"><button class="xs secondary" onclick="A.editPlayerModal('${p.id}')">Editar</button> <button class="xs danger" onclick="A.deletePlayer('${p.id}')">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Sin jugadores.</td></tr>'}</tbody></table></div></div>`;

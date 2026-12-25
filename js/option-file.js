@@ -236,10 +236,13 @@
   U.openOptionFileSquad=async cid=>{
     try {
       adminGuard();if(!cid)throw new Error('Elegí un equipo UML.');
-      if(S.season?.status!=='draft')throw new Error('El plantel inicial se arma con la temporada en preparación.');
+      if(S.season?.historical || !['draft','active'].includes(S.season?.status))throw new Error('Elegí una temporada activa o en preparación.');
+      const single=S.season.status==='active', season=S.sid, hash=location.hash;
       await currentVersion();if(!version)throw new Error('Primero cargá el Option File.');
-      const facets=await rpc('of_facets',{});picker={cid,selected:new Map(),version:version.id,teams:facets.teams||[],rows:[],page:0};
-      modal(`<h2>Elegir jugadores desde Option File</h2><p>Destino UML: <b>${esc(U.club(cid)?.name)}</b>. Solo se agregan los jugadores que selecciones.</p><form class="of-filters mb" id="of-pick-search"><div class="field"><label for="of-pick-team">Plantel del EDIT</label><select id="of-pick-team"><option value="">Todos</option>${picker.teams.map(t=>opt(t||EMPTY_TEAM,t||'Sin equipo en EDIT',PES13.normalize(t)===PES13.normalize(U.club(cid)?.name)?(t||EMPTY_TEAM):'')).join('')}</select></div><div class="field"><label for="of-pick-name">Buscar jugador</label><input id="of-pick-name"></div><button class="secondary">Buscar</button></form><p class="small muted">Elegí un club del EDIT para seleccionar su plantel completo. Valor y dorsal son datos UML; no se copiará el precio interno del editor.</p><div id="of-pick-results"></div><div id="of-pick-selected" class="mt"></div><div class="row mt"><button id="of-pick-import" disabled>Confirmar incorporación</button><button class="secondary" onclick="U.closeModal()">Cancelar</button></div>`,true);
+      const facets=await rpc('of_facets',{});
+      if(S.sid!==season || location.hash!==hash)return;
+      picker={cid,season,single,selected:new Map(),version:version.id,teams:facets.teams||[],rows:[],page:0};
+      modal(`<h2>${single?'Elegir jugador':'Elegir jugadores'} desde Option File</h2><p>Destino UML: <b>${esc(U.club(cid)?.name)}</b>.</p><form class="of-filters mb" id="of-pick-search"><div class="field"><label for="of-pick-team">Plantel del EDIT</label><select id="of-pick-team"><option value="">Todos</option>${picker.teams.map(t=>opt(t||EMPTY_TEAM,t||'Sin equipo en EDIT',!single && PES13.normalize(t)===PES13.normalize(U.club(cid)?.name)?(t||EMPTY_TEAM):'')).join('')}</select></div><div class="field"><label for="of-pick-name">Buscar jugador o ID</label><input id="of-pick-name"></div><button class="secondary">Buscar</button></form><p class="small muted">${single?'Seleccioná un solo jugador del OF y revisá su valor y dorsal UML.':'Elegí un club del EDIT para seleccionar su plantel completo. Valor y dorsal son datos UML; no se copiará el precio interno del editor.'}</p><div id="of-pick-results"></div><div id="of-pick-selected" class="mt"></div><div class="row mt"><button id="of-pick-import" disabled>Confirmar incorporación</button><button class="secondary" onclick="U.closeModal()">Cancelar</button></div>`,true);
       $('#of-pick-search').onsubmit=e=>{e.preventDefault();picker.page=0;pickResults();};
       $('#of-pick-import').onclick=importPicked;await pickResults();
     }catch(e){err(e);}
@@ -252,16 +255,17 @@
     try {
       let request=db().from('option_file_entries').select('*',{count:'exact'}).eq('version_id',state.version);
       if(team)request=request.eq('edit_team',team===EMPTY_TEAM?'':team);
-      if(search.trim())request=request.ilike('search_name','%'+PES13.normalize(search).replace(/[\\%_]/g,'\\$&')+'%');
+      if(/^\d+$/.test(search.trim()))request=request.eq('pes_id',search.trim());
+      else if(search.trim())request=request.ilike('search_name','%'+PES13.normalize(search).replace(/[\\%_]/g,'\\$&')+'%');
       const response=await request.order('name').order('pes_id').range(state.page*PAGE,state.page*PAGE+PAGE-1);if(response.error)throw response.error;
       if(picker!==state||state.request!==requestId||!document.contains(host))return;
       state.rows=response.data||[];
       const links=state.rows.length?await rpc('of_uml_links',{p_ids:state.rows.map(p=>p.pes_id)}):[];
       if(picker!==state||state.request!==requestId||!document.contains(host))return;
-      host.innerHTML=`<label class="check mb"><input id="of-pick-all" type="checkbox"> Seleccionar disponibles de esta página</label><div class="table-wrap"><table><thead><tr><th></th><th>Jugador</th><th>Pos</th><th>Media</th><th>Estado UML</th></tr></thead><tbody>${state.rows.map(p=>{const linked=links.find(l=>l.pes_id==p.pes_id);return `<tr><td><input type="checkbox" aria-label="Seleccionar ${esc(p.name)}" data-of-pick="${p.pes_id}" ${state.selected.has(p.pes_id)?'checked':''} ${linked?'disabled':''}></td><td>${U.playerLabel(p)}</td><td>${positionBadge(p.position)}</td><td>${rating(p.overall,true)}</td><td>${linked?'Ya registrado · '+esc(linked.club||'Agente libre'):'Disponible'}</td></tr>`;}).join('')}</tbody></table></div><div class="of-pagination"><button id="of-pick-prev" class="secondary sm" ${state.page?'':'disabled'}>Anterior</button><span class="small">${response.count||0} resultados · página ${state.page+1}</span><button id="of-pick-next" class="secondary sm" ${(state.page+1)*PAGE<(response.count||0)?'':'disabled'}>Siguiente</button></div>`;
-      const change=(input)=>{const p=state.rows.find(p=>p.pes_id==input.dataset.ofPick);if(input.checked)state.selected.set(p.pes_id,{pes_id:p.pes_id,name:p.name,value:0,number:p.data.number||null});else state.selected.delete(p.pes_id);selectedRows();};
+      host.innerHTML=`${state.single?'':'<label class="check mb"><input id="of-pick-all" type="checkbox"> Seleccionar disponibles de esta página</label>'}<div class="table-wrap"><table><thead><tr><th></th><th>Jugador</th><th>Pos</th><th>Media</th><th>Estado UML</th></tr></thead><tbody>${state.rows.map(p=>{const linked=links.find(l=>l.pes_id==p.pes_id);return `<tr><td><input type="${state.single?'radio':'checkbox'}" name="of-pick-player" aria-label="Seleccionar ${esc(p.name)}" data-of-pick="${p.pes_id}" ${state.selected.has(p.pes_id)?'checked':''} ${linked?'disabled':''}></td><td>${U.playerLabel(p)}</td><td>${positionBadge(p.position)}</td><td>${rating(p.overall,true)}</td><td>${linked?'Ya registrado · '+esc(linked.club||'Agente libre'):'Disponible'}</td></tr>`;}).join('')}</tbody></table></div><div class="of-pagination"><button id="of-pick-prev" class="secondary sm" ${state.page?'':'disabled'}>Anterior</button><span class="small">${response.count||0} resultados · página ${state.page+1}</span><button id="of-pick-next" class="secondary sm" ${(state.page+1)*PAGE<(response.count||0)?'':'disabled'}>Siguiente</button></div>`;
+      const change=(input)=>{const p=state.rows.find(p=>p.pes_id==input.dataset.ofPick);if(input.checked){if(state.single)state.selected.clear();state.selected.set(p.pes_id,{pes_id:p.pes_id,name:p.name,value:0,number:p.data.number||null});}else state.selected.delete(p.pes_id);selectedRows();};
       host.querySelectorAll('[data-of-pick]').forEach(input=>input.onchange=()=>change(input));
-      $('#of-pick-all').onchange=e=>{host.querySelectorAll('[data-of-pick]:not(:disabled)').forEach(input=>{input.checked=e.target.checked;change(input);});};
+      if(!state.single)$('#of-pick-all').onchange=e=>{host.querySelectorAll('[data-of-pick]:not(:disabled)').forEach(input=>{input.checked=e.target.checked;change(input);});};
       $('#of-pick-prev').onclick=()=>{state.page--;pickResults();};$('#of-pick-next').onclick=()=>{state.page++;pickResults();};selectedRows();
     }catch(e){if(document.contains(host))host.innerHTML=`<p class="alert warn">${esc(errorText(e))}</p>`;}
   }
@@ -284,8 +288,8 @@
       }
       const players=[...picker.selected.values()].map(({pes_id,value,number})=>({pes_id,value,number}));
       if(players.some(p=>!Number.isFinite(p.value)||p.value<0||p.value>1e12||p.number!==null&&(!Number.isInteger(p.number)||p.number<1||p.number>99)))throw new Error('Revisá los valores y dorsales de los seleccionados.');
-      const n=await rpc('of_import_squad',{p_season:S.sid,p_club:picker.cid,p_players:players,p_version:picker.version});
-      closeModal();picker=null;toast(`${n} jugadores incorporados al plantel`,'ok');await U.refresh();
+      const n=await rpc('of_import_squad',{p_season:picker.season,p_club:picker.cid,p_players:players,p_version:picker.version});
+      closeModal();picker=null;toast(n===1?'Jugador incorporado al plantel':`${n} jugadores incorporados al plantel`,'ok');await U.refresh();
     }catch(x){err(x);}finally{if(document.contains(button))button.disabled=false;}
   }
 })();
