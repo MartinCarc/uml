@@ -603,3 +603,66 @@ button.player-profile-link:hover { color:var(--navy); background:none; text-deco
   .player-skill-tabs button { min-height:44px; }
 }
 #modal-card > .player-profile { margin-top:34px; }
+
+/* Formación por puesto */
+.tactics-interactive { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); align-items:stretch; gap:12px; }
+.tactics-field-side { min-width:0; display:grid; grid-template-rows:auto 1fr; gap:12px; }
+.tactics-interactive .card { margin-bottom:0; }
+.tactics-field-heading { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:6px; }
+.tactics-field-heading #tactics-count { justify-self:end; white-space:nowrap; }
+.tactics-scheme { display:flex; align-items:center; gap:6px; color:var(--navy); font-size:12px; white-space:nowrap; }
+.tactics-scheme select { min-width:0; padding:6px; font-size:12px; }
+.tactics-help { margin:10px 0 0; }
+.tactics-notes { display:flex; flex-direction:column; gap:8px; }
+.tactics-notes h3, .tactics-notes p { margin:0; }
+.tactics-notes textarea { flex:1; min-height:88px; resize:vertical; }
+.tactics-interactive .tactics-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.tactics-interactive .tactics-tabs button { padding:7px 5px; text-align:center; }
+.tactics-roster-table { font-size:13px; }
+.tactics-roster-table :is(th,td) { padding:7px 4px; }
+.tactics-roster-table td:first-child { white-space:normal; overflow-wrap:anywhere; }
+.tactics-row-actions { display:flex; flex-wrap:nowrap; gap:3px; justify-content:flex-end; }
+.tactics-row-actions button { min-width:24px; }
+.tactics-chip-orbit { position:relative; display:grid; place-items:center; width:63px; height:54px; pointer-events:none; }
+.tactics-interactive .tactics-disc { width:35px; height:35px; }
+.tactics-disc :is(.pes-rating,.rating-missing) {
+  display:grid; place-items:center; min-width:0; width:27px; height:27px; padding:0;
+  border:0; border-radius:50%; background:#fff; font:800 17px/1 var(--display);
+}
+.tactics-pitch-marker {
+  position:absolute; z-index:1; transform:translate(-50%,-50%); display:grid; place-items:center;
+  width:14px; height:14px; border-radius:50%; background:#133629; color:#ffd875; font:bold 14px/1 sans-serif;
+}
+.tactics-pitch-marker.is-dot { color:#fff; width:10px; height:10px; }
+.tactics-interactive .tactics-piece { gap:1px; }
+.tactics-interactive .tactics-token-label {
+  background:var(--team-disc-color,var(--navy)); color:var(--team-disc-ink,#fff);
+  border:1px solid var(--team-disc-secondary,#fff);
+}
+.tactics-interactive #tactics-responsibilities { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.tactics-role-label { display:flex; align-items:center; gap:5px; }
+.tactics-role-icon {
+  display:grid; place-items:center; flex:none; width:23px; height:23px;
+  border-radius:6px; background:var(--tint); color:var(--blue); font-weight:700;
+}
+.tactics-reader .tactics-reader-role { display:grid; gap:6px; grid-template-columns:minmax(0,1fr); padding:8px; background:var(--line2); border:0; border-radius:8px; }
+.tactics-reader-role b { text-align:left; }
+.tactics-settings-card { max-width:395px; }
+.tactics-direction-grid { display:grid; grid-template-columns:repeat(3,52px); justify-content:center; gap:5px; }
+.tactics-marker-center { display:grid; place-items:center; }
+.tactics-settings-card [data-tactics-marker] { min-height:39px; font-size:21px; line-height:1; }
+.tactics-settings-card [data-tactics-marker][aria-pressed=true] { background:var(--blue); color:#fff; }
+.tactics-point-options { justify-content:center; margin:10px 0 14px; }
+.tactics-settings-card summary { cursor:pointer; color:var(--navy); font-size:13px; }
+@media(max-width:760px) {
+  .tactics-interactive { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:420px) {
+  .tactics-scheme { gap:3px; font-size:10px; }
+  .tactics-interactive .tactics-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .tactics-chip-orbit { width:47px; height:46px; }
+  .tactics-interactive .tactics-disc { width:29px; height:29px; }
+  .tactics-disc :is(.pes-rating,.rating-missing) { width:22px; height:22px; font-size:15px; }
+  .tactics-pitch-marker { width:11px; height:11px; font-size:12px; }
+  .tactics-pitch-marker.is-dot { width:8px; height:8px; }
+}
