@@ -38,6 +38,7 @@
     }
     const current = () => version === marketVersion && routeHash === location.hash && mTab === tab;
     let historyData, activeOffers;
+    let capacity = new Map();
     if (tab==='historial') {
       historyData = await loadMarketHistory('transfers', sid, my);
     } else if (tab==='ofertas' && my) {
@@ -52,6 +53,13 @@
         : active.data || [];
       if (!active.error) S.offers = S.offers.filter(o => !involvesClub(o,my) || closedOffers.includes(o.status)).concat(activeOffers);
       historyData = history;
+      const pending = activeOffers.filter(o => o.status==='pending').map(o => o.id);
+      if (pending.length) {
+        try {
+          const rows = await rpc('market_offer_slots', { p_offers: pending });
+          capacity = new Map((rows || []).map(row => [row.offer_id,row]));
+        } catch (_) { /* El servidor vuelve a comprobar los cupos al confirmar. */ }
+      }
     }
     if (!current()) return;
     if (historyData && !historyData.error) historyPages[tab==='historial' ? 'transfers' : 'negotiations'] = historyData.page;
@@ -73,7 +81,7 @@
       body = `<p class="muted small">Los agentes libres se fichan sin costo. ${s.market_open ? '' : 'Con el mercado cerrado, el fichaje queda en lista de espera.'}</p>`;
       catalog = { list: S.players.filter(p => !p.club_id), empty: 'No hay agentes libres.',
         actions: p => my ? (auctionPlayers.some(a=>a.player_id===p.id || (p.option_file_id && Number(a.pes_id)===Number(p.option_file_id))) ? '<span class="badge">En subasta</span>' : p.pending_club_id ? '<span class="badge">Incorporación pendiente</span>' : S.queue.some(q => q.player_id === p.id) ? '<span class="badge">En espera</span>' : `<button class="sm" onclick="A.sign('${p.id}')">Fichar</button>`) : '' };
-    } else if (tab === 'ofertas') body = offersPanel(target, activeOffers || [], historyData);
+    } else if (tab === 'ofertas') body = offersPanel(target, activeOffers || [], historyData, capacity);
     else if (tab === 'espera') {
       body = S.queue.length ? `<table><thead><tr><th>Tipo</th><th>Detalle</th><th>Equipo</th><th>Desde</th></tr></thead><tbody>${S.queue.map((q) => { const o = q.kind === 'offer' ? S.offers.find((x) => x.id === q.ref_id) : null; return `<tr><td><span class="badge">${{ offer: o?.is_release_clause ? 'Cláusula' : o?.is_loan ? 'Cesión' : 'Pase', free_sign: 'Fichaje libre', release: 'Liberación', auction: 'Subasta', raffle: 'Sorteo', training: 'Gimnasio' }[q.kind]}</span></td><td>${o ? offerSummary(o) : U.playerLabel(player(q.player_id))}</td><td>${q.club_id ? clubLabel(q.club_id) : ''}</td><td class="muted small">${date(q.created_at)}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No hay operaciones esperando el próximo mercado.</div>';
     } else {
@@ -346,7 +354,7 @@
   function assetsList(ids, amount) {
     return `<ul>${ids.map(id => `<li>${negotiationPlayer(id)}</li>`).join('')}${amount > 0 ? `<li class="money">${fmt(amount)}</li>` : ''}${!ids.length && !amount ? '<li class="muted">—</li>' : ''}</ul>`;
   }
-  function offersPanel(target, mine, history) {
+  function offersPanel(target, mine, history, capacity) {
     const my = S.myClub; if (!my) return '<div class="empty">Necesitás dirigir un equipo para negociar.</div>';
     const groups = [
       ['reply','Por responder','No tenés ofertas por responder.',mine.filter(o => o.status === 'pending' && o.responder_turn === my)],
@@ -363,17 +371,37 @@
         : [o.players_give, o.players_ask, Number(o.money_give), Number(o.money_ask)];
       const other = club(buyer ? o.seller_club_id : o.buyer_club_id);
       const who = incoming[0] || outgoing[0];
-      const actions = key === 'reply' ? `<button class="sm" onclick="A.respond('${o.id}',true)">Aceptar</button>
+      const projected = capacity.get(o.id);
+      const limit = cfg().squad_limit;
+      const ownCount = squad(my).length;
+      const ownNet = o.is_loan && !buyer ? 0 : incoming.length-outgoing.length;
+      const myMissing = projected ? (buyer ? projected.buyer_missing : projected.seller_missing)
+        : Math.max(0,ownCount+ownNet-limit);
+      const theirMissing = projected ? (buyer ? projected.seller_missing : projected.buyer_missing)
+        : Math.max(0,squad(other?.id).length+(o.is_loan && buyer ? 0 : -ownNet)-limit);
+      const pending = key === 'reply' || key === 'waiting';
+      const waitingForMarket = o.wait_for_squad_slot && !S.season.market_open;
+      const canConfirm = !myMissing && !theirMissing && !waitingForMarket;
+      const confirmLabel = !S.season.market_open && !waitingForMarket ? 'Acordar para el próximo mercado'
+        : o.is_loan ? 'Confirmar cesión' : 'Confirmar traspaso';
+      const actions = key === 'reply' ? `<button class="sm"${canConfirm ? '' : ' disabled'} onclick="A.respond('${o.id}',true)">${confirmLabel}</button>
         <button class="sm secondary" onclick="A.counterModal('${o.id}')">Contraoferta</button><button class="sm danger" onclick="A.respond('${o.id}',false)">Rechazar</button>`
         : key === 'waiting' ? `<button class="sm secondary" onclick="A.cancelOffer('${o.id}')">Cancelar oferta</button>` : '';
-      const [label,color] = key === 'reply' ? ['Por responder','amber'] : key === 'waiting' ? ['Enviada','blue']
-        : key === 'queued' ? ['Acordada','amber'] : STATUS[o.status];
+      const cupos = missing => `${missing} ${missing===1 ? 'cupo' : 'cupos'}`;
+      const slotNotice = pending && (myMissing || theirMissing || waitingForMarket) ? `<div class="alert warn small">
+        ${myMissing ? `<p><b>Plantel ${ownCount}/${limit}</b> · Liberá ${cupos(myMissing)} para confirmar. <a href="${teamLink('plantel')}">Ir a Mi plantel</a></p>` : ''}
+        ${theirMissing ? `<p><b>${esc(other?.name || 'El otro club')}</b> tiene que liberar ${cupos(theirMissing)}.</p>` : ''}
+        ${waitingForMarket ? '<p>Podrás confirmar cuando reabra el mercado y haya cupo.</p>' : ''}</div>` : '';
+      const [label,color] = pending && myMissing ? [`${myMissing===1?'Falta':'Faltan'} ${cupos(myMissing)}`,'amber']
+        : pending && theirMissing ? ['El otro club necesita cupo','amber']
+        : pending && waitingForMarket ? ['Espera apertura','amber'] : key === 'reply' ? ['Por responder','amber']
+        : key === 'waiting' ? ['Enviada','blue'] : key === 'queued' ? ['Acordada','amber'] : STATUS[o.status];
       return `<details class="neg-card" ${o.id === target ? 'open data-notice-target' : ''}><summary>
         <span class="neg-club">${other?.crest_url ? crest(other) : `<span class="neg-crest">${esc(other?.name?.slice(0,2).toUpperCase() || '—')}</span>`}
           <span><strong>${esc(other?.name || 'Club')}</strong><small>${offerKind(o)}${who ? ' · '+negotiationPlayer(who,true) : ''}</small></span></span>
         <span class="neg-state"><span class="badge ${color}">${label}</span><time>${date(o.executed_at || o.resolved_at || o.created_at)}</time></span><span class="neg-chevron" aria-hidden="true">⌄</span>
       </summary><div class="neg-detail"><div class="neg-assets"><section><h4>Recibís</h4>${assetsList(incoming,receives)}</section><section><h4>Entregás</h4>${assetsList(outgoing,pays)}</section></div>
-        ${loanTerms(o)}${key === 'queued' ? '<p class="muted small">Se ejecuta cuando reabra el mercado.</p>' : ''}
+        ${loanTerms(o)}${slotNotice}${key === 'queued' ? '<p class="muted small">Se ejecuta cuando reabra el mercado.</p>' : ''}
         <p class="muted tiny">Propuso ${esc(profile(o.created_by)?.username || 'el DT')}${o.parent_offer_id ? ' · Contraoferta' : ''}</p>
         ${actions ? `<div class="row neg-actions">${actions}</div>` : ''}</div></details>`;
     };
@@ -392,7 +420,7 @@
     function checks(id, name, selected) {
       return pool(id).map(p => `<label class="check"><input type="checkbox" name="${name}" value="${p.id}" ${selected.includes(p.id)?'checked':''}> ${negotiationPlayer(p.id)}</label>`).join('');
     }
-    modal(`<div class="offer-builder"><h2>${counter ? 'Contraoferta' : initial.is_loan ? 'Pedir cesión' : 'Nueva oferta'}</h2><p class="muted small">${esc(club(my)?.name)} → ${esc(club(other)?.name)}</p>
+    modal(`<div class="offer-builder"><h2>${counter ? 'Contraoferta' : !isBuyer ? 'Ofrecer jugador' : initial.is_loan ? 'Pedir cesión' : 'Nueva oferta'}</h2><p class="muted small">${esc(club(my)?.name)} → ${esc(club(other)?.name)}</p>
       <form id="market-offer-form">
       <div class="offer-layout"><div class="offer-fields">
         ${counter ? `<div class="kicker">${offerKind(initial)}</div>` : `<div class="field"><label for="offer-kind">Tipo de operación</label><select id="offer-kind" name="kind"><option value="transfer">Traspaso</option><option value="loan" ${initial.is_loan?'selected':''}>Cesión</option></select></div>`}
@@ -451,8 +479,9 @@
         ...(isLoan ? { p_loan_terms:values.loan_terms,p_loan_half_seasons:values.loan_half_seasons } : {})};
       submit.disabled = true;
       try {
-        await (counter ? rpc('counter_offer',{p_offer:counter,...proposal}) : rpc('create_offer',{
-          p_season:sid,p_buyer:my,p_seller:sellerId,p_is_loan:isLoan,...proposal}));
+        await (counter ? rpc('counter_offer',{p_offer:counter,...proposal}) : isBuyer
+          ? rpc('create_offer',{p_season:sid,p_buyer:buyerId,p_seller:sellerId,p_is_loan:isLoan,...proposal})
+          : rpc('market_make_offer',{p_season:sid,p_buyer:buyerId,p_seller:sellerId,p_is_loan:isLoan,p_from_seller:true,...proposal}));
         if (form.isConnected) closeModal();
         toast(counter ? 'Contraoferta enviada' : 'Oferta enviada. El otro DT tiene que responder.', 'ok');
         mTab='ofertas'; negotiationView='waiting'; await refresh();
@@ -465,6 +494,24 @@
     const p = player(pid);
     if (!S.myClub || !p || p.club_id!==sellerId || p.loan_from_club_id || clauseQueued(pid)) return;
     openOffer({ buyerId:S.myClub,sellerId,initial:{ players_ask:[pid],is_loan:loan,money_give:p.value || 0 }});
+  };
+  A.offerOwnPlayer = pid => {
+    const p = player(pid), seller = S.myClub, sid = S.sid;
+    if (!seller || !p || p.club_id!==seller || p.loan_from_club_id || clauseQueued(pid) ||
+        S.season.status!=='active' || S.season.historical) return;
+    const rivals = S.seasonTeams.filter(team => team.club_id!==seller && team.manager_id && club(team.club_id))
+      .map(team => club(team.club_id)).sort((a,b) => a.name.localeCompare(b.name,'es'));
+    if (!rivals.length) return toast('No hay otro club con DT asignado.', 'error');
+    modal(`<h2>Ofrecer a ${esc(p.name)}</h2><form id="offer-own-player">
+      <div class="field"><label for="offer-destination">Club interesado</label><select id="offer-destination" required>
+        <option value="">Elegí un club</option>${rivals.map(c => opt(c.id,`${c.name} · ${squad(c.id).length}/${cfg().squad_limit}`,'')).join('')}
+      </select></div><button type="submit">Continuar</button></form>`);
+    $('#offer-own-player').onsubmit=event=>{
+      event.preventDefault();
+      const buyer=$('#offer-destination').value;
+      if (S.sid!==sid || S.myClub!==seller || !rivals.some(c=>c.id===buyer)) return;
+      openOffer({buyerId:buyer,sellerId:seller,initial:{players_ask:[pid],money_give:p.value || 0}});
+    };
   };
   A.counterModal = oid => {
     const initial = S.offers.find(o=>o.id===oid);
@@ -572,7 +619,7 @@
     } else if (active === 'estadio') {
       write(U.stadiumCard(c, false));
     } else if (active === 'plantel') {
-      write(`<section class="card"><p class="muted small">Podés editar valor, dorsal y estado en el mercado. Liberar un jugador es gratis y sin compensación.</p>${U.squadTable(my, { showClause:true, actions: p => p.loan_from_club_id ? '<span class="muted tiny">cedido</span>' : `<button class="sm secondary" onclick="A.editMyPlayer('${p.id}')">Editar</button> <button class="sm ghost" onclick="A.release('${p.id}')">Liberar</button>` })}</section>`);
+      write(`<section class="card"><p class="muted small">Podés editar valor, dorsal y estado en el mercado. Liberar un jugador es gratis y sin compensación.</p>${U.squadTable(my, { showClause:true, actions: p => p.loan_from_club_id ? '<span class="muted tiny">cedido</span>' : `<button class="sm secondary" onclick="A.editMyPlayer('${p.id}')">Editar</button> ${S.season.status==='active' && !S.season.historical && !clauseQueued(p.id) ? `<button class="sm secondary" onclick="A.offerOwnPlayer('${p.id}')">Ofrecer</button>` : ''} <button class="sm ghost" onclick="A.release('${p.id}')">Liberar</button>` })}</section>`);
     } else if (active === 'gimnasio') {
       await renderGym(my, host, write, current);
     } else if (active === 'caja') {

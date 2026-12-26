@@ -394,7 +394,7 @@
    const links=rows.map(n=>{
     const id=n.kind==='offer' && /^offer:[a-f0-9-]{36}$/i.test(n.event_key||'') ? n.event_key.slice(6) : null;
     const href=id?`#/s/${n.season_id}/mercado/oferta/${id}`:n.link;
-    return `<div class="card"><a href="${esc(href)}" data-notice="${n.id}"><b>${esc(n.title)}</b></a> ${n.read_at?'':'<span class="badge blue">Nuevo</span>'}<p class="tiny muted">${date(n.created_at)}</p></div>`;
+    return `<div class="card"><div class="row"><a class="row" href="${esc(href)}" data-notice="${n.id}"><b>${esc(n.title)}</b>${id?'<span class="btn xs secondary">Ver oferta</span>':''}</a> ${n.read_at?'':'<span class="badge blue">Nuevo</span>'}</div><p class="tiny muted">${date(n.created_at)}</p></div>`;
    });
    $('#app').innerHTML=U.pageHead('Avisos','Ofertas, premios y turnos de simulación','<button class="secondary" id="notices-read">Marcar todos como leídos</button>')+links.join('')+(rows.length?'':empty('No hay avisos.'));
    refreshNoticeBadge();
