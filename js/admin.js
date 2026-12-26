@@ -163,10 +163,12 @@
   A.adminTab = (k) => { if(['sorteos','calendario','registro-edit'].includes(k)){location.hash=`#/s/${S.sid}/${k}`;return;} if(k==='subastas'){location.hash=`#/s/${S.sid}/subastas`;return;} if(k === 'option-file') { location.hash = '#/option-file/admin'; return; } tab = k; U.route(); };
   register('admin', async () => {
     if (!guard()) return;
+    const currentTab = tab, routeHash = location.hash;
     if (S.season.historical) return ($('#app').innerHTML = pageHead('Administración', esc(S.season.name)) + '<div class="empty">Esta temporada pertenece a una etapa archivada. Su historial se conserva para consulta.</div>');
     await loadProfiles();
-    const tabs = [['temporada', 'Temporada'], ['clubes', 'Clubes y DTs'], ['jugadores', 'Jugadores'], ['competencias', 'Competencias'], ['partidos', 'Partidos'], ['sanciones', 'Sanciones'], ['usuarios', 'Usuarios'], ['option-file', 'Option File'], ['subastas','Subastas'], ['sorteos','Sorteos'], ['calendario','Calendario'], ['registro-edit','Registro EDIT'], ['auditoria', 'Auditoría'], ['sponsors', 'Sponsors']];
-    const body = await ({ temporada: tabSeason, clubes: tabClubs, jugadores: tabPlayers, competencias: tabComps, partidos: tabMatches, sanciones: tabSanctions, usuarios: tabUsers, auditoria: tabAudit, sponsors: U.sponsorAdmin }[tab])();
+    const tabs = [['temporada', 'Temporada'], ['clubes', 'Clubes y DTs'], ['jugadores', 'Jugadores'], ['competencias', 'Competencias'], ['rivalidades', 'Rivalidades'], ['partidos', 'Partidos'], ['sanciones', 'Sanciones'], ['usuarios', 'Usuarios'], ['option-file', 'Option File'], ['subastas','Subastas'], ['sorteos','Sorteos'], ['calendario','Calendario'], ['registro-edit','Registro EDIT'], ['auditoria', 'Auditoría'], ['sponsors', 'Sponsors']];
+    const body = await ({ temporada: tabSeason, clubes: tabClubs, jugadores: tabPlayers, competencias: tabComps, rivalidades: tabRivalries, partidos: tabMatches, sanciones: tabSanctions, usuarios: tabUsers, auditoria: tabAudit, sponsors: U.sponsorAdmin }[currentTab])();
+    if (tab!==currentTab || location.hash!==routeHash) return;
     $('#app').innerHTML = pageHead('Administración', esc(S.season.name) + ' ' + statusBadge(S.season.status), '<a class="btn secondary" href="#/solicitudes-acceso">Solicitudes de acceso</a>') + `<div class="tabs">${tabs.map(([k, v]) => `<button class="${k === tab ? 'active' : ''}" onclick="A.adminTab('${k}')">${v}</button>`).join('')}</div>${body}`;
   });
 
@@ -352,15 +354,78 @@
       else if (c.status!=='finished') actions+=` <button class="xs secondary" onclick="A.cancelCompetition('${c.id}')">Anular competencia</button>`;
       return `<div class="card"><div class="row between"><div><h3 style="margin:0">${esc(c.name)} ${statusBadge(c.status)}</h3><div class="muted small">${c.kind === 'league' ? (c.format?.rounds === 'single' ? 'Una rueda' : 'Ida y vuelta') + (c.relegate_direct ? ` · descienden ${c.relegate_direct}` : '') + (c.promote_direct ? ` · ascienden ${c.promote_direct}` : '') + (c.promotion_slots ? ` · promoción ${c.promotion_slots}` : '') : c.kind === 'cup' ? `${c.format?.legs === 2 ? 'Ida y vuelta' : 'Partido único'} · penales` : ''}</div></div><div class="row">${actions}</div></div>
         ${U.neutralVenueForms(c,ms)}${U.competitionIdentityForm(c)}</div>`;
-    }).join('') + `<div class="card"><h3>Clásicos</h3><p class="muted small">Marcá rivalidades: esos partidos llevan insignia y pagan entradas con multiplicador de clásico.</p>${derbiesPanel()}</div>`;
+    }).join('');
   }
-  function derbiesPanel() {
-    const derbies = S.matches.filter((m) => m.is_derby); const pairs = {}; derbies.forEach((m) => { const k = [m.home_club_id, m.away_club_id].sort().join('|'); pairs[k] = true; });
-    const sel = `<select name="a" style="width:auto">${S.seasonTeams.map((t) => opt(t.club_id, club(t.club_id)?.name)).join('')}</select> vs <select name="b" style="width:auto">${S.seasonTeams.map((t) => opt(t.club_id, club(t.club_id)?.name)).join('')}</select>`;
-    return `<form class="row mb" onsubmit="A.setDerby(event, true)">${sel}<button type="submit" class="sm">Marcar clásico</button></form>${Object.keys(pairs).map((k) => { const [a, b] = k.split('|'); return `<div class="list-item"><span>${clubLabel(a, false)} vs ${clubLabel(b, false)}</span><button class="xs secondary" onclick="A.unsetDerby('${a}','${b}')">Quitar</button></div>`; }).join('') || '<div class="muted small">Sin clásicos marcados.</div>'}`;
+
+  // ---- Rivalidades ----
+  async function tabRivalries() {
+    try {
+      const [rules, clubs] = await Promise.all([
+        q(sb().from('rivalries').select('*').order('created_at')),
+        q(sb().from('clubs').select('id,name,archived').order('name'))
+      ]);
+      const availableClubs = clubs.filter(c=>!c.archived);
+      const clubById = new Map(clubs.map(c=>[c.id,c]));
+      const coachLabel = id => {
+        const coach = profile(id);
+        if (!coach) return 'DT';
+        const clubs = S.seasonTeams.filter(team=>team.manager_id===id).map(team=>clubById.get(team.club_id)?.name).filter(Boolean);
+        return clubs.length ? `${coach.username} · ${clubs.join(', ')}` : coach.username;
+      };
+      const multiplier = Number(cfg().multipliers.derby).toLocaleString('es-AR');
+      const sections = [
+        {kind:'club', heading:'Entre clubes', label:'club', subject:'Club', description:'La rivalidad sigue a los clubes aunque cambien sus DTs.',
+          options:availableClubs.map(c=>[c.id,c.name]), pairs:rules.filter(r=>r.club_a_id),
+          names:r=>[clubById.get(r.club_a_id)?.name,clubById.get(r.club_b_id)?.name]},
+        {kind:'dt', heading:'Entre DTs', label:'DT', subject:'DT', description:'La rivalidad sigue a los DTs cuando cambian de club.',
+          options:S.profiles.map(p=>[p.id,coachLabel(p.id)]), pairs:rules.filter(r=>r.dt_a_id),
+          names:r=>[coachLabel(r.dt_a_id),coachLabel(r.dt_b_id)]}
+      ];
+      const renderSection = ({kind,heading,label,subject,description,options,pairs,names}) => {
+        const control = (num, name) => `<div><label for="rivalry-${kind}-${num}">${subject} ${num}</label>
+          <select id="rivalry-${kind}-${num}" name="${name}" required><option value="">Elegí un ${label}</option>${options.map(([id,text])=>opt(id,text)).join('')}</select></div>`;
+        const list = pairs.map(rule => {
+          const [a,b] = names(rule);
+          return `<div class="list-item row between"><span><b>${esc(a)}</b> vs <b>${esc(b)}</b></span>
+            <button type="button" class="xs secondary" onclick="A.removeRivalry('${rule.id}',this)">Quitar</button></div>`;
+        }).join('');
+        return `<section class="card"><h3>${heading}</h3><p class="small muted">${description}</p>
+          ${options.length>=2 ? `<form class="mb" onsubmit="A.saveRivalry(event,'${kind}')">
+            <div class="fields">${control(1,'a')}${control(2,'b')}</div>
+            <button type="submit">Agregar rivalidad</button></form>` : `<p class="muted small">Se necesitan dos ${kind==='club'?'clubes disponibles':'DTs registrados'}.</p>`}
+          ${list || '<p class="muted small">Todavía no hay rivalidades registradas.</p>'}</section>`;
+      };
+      return `<section class="card tint"><h2>Rivalidades</h2>
+        <p>Los cruces pendientes y futuros se marcan como <b>Clásico</b>. Multiplicador de entradas en esta temporada <b>×${multiplier}</b>, editable en Admin → Temporada.</p>
+        <p class="muted small">Se aplica una vez, aunque coincidan ambas rivalidades. Cuartos, semifinal, final, Supercopa y promoción usan el multiplicador de su fase. Las recaudaciones ya registradas se conservan.</p></section>
+        <div class="grid c2">${sections.map(renderSection).join('')}</div>`;
+    } catch (error) {
+      err(error);
+      return '<div class="alert warn">No se pudieron cargar las rivalidades. Volvé a intentarlo.</div>';
+    }
   }
-  A.setDerby = async (e) => { e.preventDefault(); const f = U.formData(e.target); if (f.a === f.b) return; try { await q(sb().from('matches').update({ is_derby: true }).in('competition_id', S.competitions.map((c) => c.id)).or(`and(home_club_id.eq.${f.a},away_club_id.eq.${f.b}),and(home_club_id.eq.${f.b},away_club_id.eq.${f.a})`)); toast('Clásico marcado (en los partidos ya generados)', 'ok'); refresh(); } catch (x) { err(x); } };
-  A.unsetDerby = async (a, b) => { try { await q(sb().from('matches').update({ is_derby: false }).in('competition_id', S.competitions.map((c) => c.id)).or(`and(home_club_id.eq.${a},away_club_id.eq.${b}),and(home_club_id.eq.${b},away_club_id.eq.${a})`)); refresh(); } catch (x) { err(x); } };
+  A.saveRivalry = async (event, kind) => {
+    event.preventDefault();
+    const form = event.currentTarget, {a,b} = U.formData(form);
+    if (a===b) return toast('Elegí dos clubes o dos DTs distintos.', 'error');
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    try {
+      await rpc('admin_save_rivalry', {p_kind:kind,p_a:a,p_b:b});
+      toast('Rivalidad guardada', 'ok');
+      await refresh();
+    } catch (error) { err(error); }
+    finally { button.disabled=false; }
+  };
+  A.removeRivalry = (id, button) => U.confirmDo('¿Quitar esta rivalidad de los cruces pendientes y futuros?', async () => {
+    button.disabled=true;
+    try {
+      await rpc('admin_remove_rivalry', {p_id:id});
+      toast('Rivalidad quitada', 'ok');
+      await refresh();
+    } finally { button.disabled=false; }
+  });
+
   A.genLeague = (cid) => U.confirmDo('¿Generar el fixture? Se sortea el calendario.', async () => { const n = await rpc('generate_league_fixture', { p_competition: cid }); toast(`Fixture generado: ${n} fechas`, 'ok'); refresh(); });
   A.cupRound = (cid) => U.confirmDo('¿Generar la siguiente ronda?', async () => { try { const n = await rpc('generate_cup_round', { p_competition: cid }); toast(n ? `${n} llave(s) generadas` : 'Competencia finalizada: campeón definido', 'ok'); await refresh(); } catch (error) { err(error); } });
   A.resetComp = (cid) => { if (prompt('Se borran TODOS los partidos y resultados de esta competencia. Escribí BORRAR:') !== 'BORRAR') return; (async () => { try { await q(sb().from('matches').delete().eq('competition_id', cid)); await q(sb().from('competitions').update({ status: 'draft', champion_club_id: null, runnerup_club_id: null }).eq('id', cid)); await q(sb().from('competition_teams').update({ seed: null, group_name: null }).eq('competition_id', cid)); refresh(); } catch (x) { err(x); } })(); };
