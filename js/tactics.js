@@ -1,8 +1,8 @@
 /* Formación vertical: una alineación publicada por equipo y temporada. */
 (() => {
-  const { $, S, esc, POS, squad, club, st, isAdmin, rpc, toast, err, register, pageHead, opt } = U;
+  const { $, S, esc, POS, squad, club, st, rpc, toast, err, register, pageHead, opt } = U;
   let board = null;
-  const responsibilities = { captain:'Capitán', penalties:'Penales', free_kicks_short:'Tiros libres cortos', free_kicks_long:'Tiros libres lejanos', corners_left:'Córners desde la izquierda', corners_right:'Córners desde la derecha' };
+  const responsibilities = { captain:'Capitán', penalties:'Penales', free_kicks_short:'Tiros libres cortos', free_kicks_long:'Tiros libres largos', corners_left:'Córners desde la izquierda', corners_right:'Córners desde la derecha' };
   const tacticFields = [
    ['passSupport','Ofrecerse para el pase',17],
    ['supportArea','Zona en la que ofrecerse',12],
@@ -11,11 +11,6 @@
    ['pressing','Presión',17],
    ['defensiveLine','Línea defensiva',17],
    ['compactness','Cierre de filas',16]
-  ];
-  const setPieceRoles = [
-   ['penalties','Penales'], ['shortFreeKicks','Tiros libres cortos'],
-   ['longFreeKicks','Tiros libres lejanos'], ['leftCorners','Córners desde la izquierda'],
-   ['rightCorners','Córners desde la derecha']
   ];
   const tacticTypes = ['Normal', 'Posesión', 'Contraataques rápidos', 'Balones largos a la contra', 'Todos a atacar', 'Defensa total'];
   const backFour = [74, ['LI','DFC','DFC','LD'], [14,37,63,86]];
@@ -44,23 +39,31 @@
   const snapshot = ({lineup,bench,roles,instructions,favorite}) => JSON.stringify({lineup,bench,roles,instructions,favorite});
   const roleLine = role => role === 'ARQ' ? 'arco' : role.startsWith('M') ? 'medio' : ['DC','SD','EI','ED'].includes(role) ? 'ataque' : 'defensa';
   const readerIcons = {
-    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    pitch:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 12h16M9 3v4h6V3M9 21v-4h6v4"/><circle cx="12" cy="12" r="2.5"/>',
-    notes:'<path d="M5 5h14v11H9l-4 4zM8 9h8m-8 3h5"/>',
-    lineup:'<circle cx="12" cy="6" r="2"/><circle cx="6" cy="16" r="2"/><circle cx="12" cy="16" r="2"/><circle cx="18" cy="16" r="2"/>',
-    bench:'<path d="M4 14h16v3H4zM6 17v3m12-3v3M6 11V5h12v6"/>',
-    tactics:'<path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4"/>',
-    ball:'<circle cx="12" cy="12" r="9"/><path d="m12 8 4 3-1.5 4h-5L8 11zM12 8V3m4 8 4.5-2m-6 6 2.5 4.5m-7.5-4.5L7 19.5M8 11 3.5 9"/>'
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
   };
   const readerIcon = name => `<svg class="tactics-reader-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${readerIcons[name]}</svg>`;
 
-  function readerNotes() {
-    return `<div class="tactics-reader-notes">
-      <h3>${readerIcon('notes')} Indicaciones del DT</h3>
-      <p class="tactics-instructions">${esc(board.instructions)||'Sin indicaciones adicionales.'}</p>
-    </div>
-    <h3 class="tactics-reader-roles-heading">${readerIcon('ball')} Capitán y pelota parada</h3>
-    <div id="tactics-responsibilities"></div>`;
+  const roleIcons = ['Ⓒ','◎','↗','⤴','↱','↰'];
+  const markers = [
+    ['nw','↖','Arriba a la izquierda',16,16],['n','↑','Arriba',50,6],['ne','↗','Arriba a la derecha',84,16],
+    ['w','←','Izquierda',7,46],['e','→','Derecha',93,46],
+    ['sw','↙','Abajo a la izquierda',15,81],['s','↓','Abajo',50,94],['se','↘','Abajo a la derecha',85,81],
+    ['dot-left','•','Punto izquierdo',32,86],['dot-right','•','Punto derecho',68,86]
+  ];
+  const positionPES = {ARQ:'GK',DFC:'CB',LI:'LB',LD:'RB',MCD:'DMF',MC:'CMF',MI:'LMF',MD:'RMF',MCO:'AMF',EI:'LWF',ED:'RWF',SD:'SS',DC:'CF'};
+  function positionalRating(player, position) {
+    if (!player) return null;
+    const data=player.option_file_data;
+    const source=data?.position===position ? data.source_position : null;
+    const positionCode=source==='SW'?'SWP':source && Object.hasOwn(PES13.FORMULAS,source)?source:positionPES[position];
+    const formula=positionCode && PES13.FORMULAS[positionCode];
+    if (formula) {
+      const abilities=Object.fromEntries(formula[1].map(([key])=>[key,player.stats?.[PES13.ABILITIES[key][1]]]));
+      if (Object.values(abilities).every(value=>Number.isInteger(value)&&value>=0&&value<=99)) {
+        return PES13.rating(abilities,positionCode);
+      }
+    }
+    return player.position===position ? player.overall : null;
   }
 
   function applyScheme(scheme) {
@@ -79,7 +82,7 @@
       if (player) [player.x,player.y,player.position]=slots[i];
     });
     board.favorite.scheme=scheme;
-    drawFavorite(); render(); mark();
+    render(); mark();
     $('#tactics-scheme').focus({preventScroll:true});
   }
 
@@ -110,11 +113,9 @@
   function drawFavorite() {
     const { favorite, edit }=board;
     $('#tactics-favorite').innerHTML=edit ? `
-      <div class="field"><label for="tactics-scheme">Formación</label><select id="tactics-scheme"><option value="">Libre</option>${Object.keys(formations).map(s=>opt(s,s,favorite.scheme)).join('')}</select></div>
       <div class="field"><label for="tactics-type">Táctica</label><select id="tactics-type"><option value="">Sin definir</option>${tacticTypes.map(t=>opt(t,t,favorite.type)).join('')}</select></div>
       ${tacticFields.map(([key,label])=>`<div class="tactics-point"><label for="tactics-point-${key}">${label}</label><input id="tactics-point-${key}" data-tactics-point="${key}" type="range" min="0" max="20" step="1" value="${favorite.points?.[key] ?? 10}" aria-valuetext="${favorite.points?.[key] ?? 'Sin definir'}"><output for="tactics-point-${key}">${favorite.points?.[key] ?? '—'}</output></div>`).join('')}
     ` : `<dl class="tactics-reader-tactic">
-      <div><dt>Formación</dt><dd>${esc(favorite.scheme || 'Libre')}</dd></div>
       <div><dt>Táctica</dt><dd>${esc(favorite.type || 'Sin definir')}</dd></div>
     </dl>
     <div class="tactics-reader-points">${tacticFields.map(([key,label])=>{
@@ -123,10 +124,6 @@
         ${value == null ? '' : `<meter min="0" max="20" value="${esc(value)}" aria-label="${label}"></meter>`}</div>`;
     }).join('')}</div>`;
     if(!edit)return;
-    $('#tactics-scheme').onchange=e=>{
-      if(e.target.value) applyScheme(e.target.value);
-      else {delete favorite.scheme;mark();}
-    };
     $('#tactics-type').onchange=e=>{
       if(e.target.value) favorite.type=e.target.value;
       else delete favorite.type;
@@ -148,47 +145,64 @@
     board.selected=id;
     document.querySelectorAll('button.tactics-piece').forEach(button=>
       button.setAttribute('aria-pressed',String(board.lineup[+button.dataset.index]?.player_id===id)));
-    drawInspector();
   }
 
-  function drawInspector() {
-    const panel=$('#tactics-inspector');
-    if(!board.edit)return;
-    const player=board.lineup.find(p=>p.player_id===board.selected);
-    if(!player){ panel.innerHTML='<p class="small muted">Seleccioná una ficha para editar al titular.</p>';return; }
-    const fullName=name(player.player_id);
+  function playerSettings(entry) {
+    if (!board.edit) return;
+    const target=board, id=entry.player_id, fullName=name(id), number=positionalRating(U.player(id),entry.position);
     const substitutes=board.bench.filter(allowed);
-    panel.innerHTML=`<h3>${U.playerLabel(U.player(player.player_id)||{name:fullName})} ${U.positionBadge(player.position)}</h3>
-      <div class="field"><label for="tactics-selected-position">Posición en la formación</label><select id="tactics-selected-position">${positions(player.position)}</select></div>
-      <div class="field"><label for="tactics-short-name">Apellido o nombre en cancha</label><input id="tactics-short-name" maxlength="32" value="${esc(player.short_name || '')}" placeholder="${esc(shortName(player,fullName))}"></div>
-      <div class="field"><label for="tactics-replacement">Reemplazar con un suplente</label><select id="tactics-replacement"${substitutes.length?'':' disabled'}><option value="">Elegí un suplente</option>${substitutes.map(id=>opt(id,name(id),'')).join('')}</select></div>`;
-    $('#tactics-selected-position').onchange=e=>{player.position=e.target.value;render();mark();$('#tactics-selected-position').focus();};
-    $('#tactics-short-name').oninput=e=>{
-      const text=e.target.value.trim();
-      if(text)player.short_name=text;
-      else delete player.short_name;
-      const index=board.lineup.indexOf(player);
-      const token=$('#tactics-pieces').querySelector(`[data-index="${index}"] .tactics-name`);
-      token.textContent=shortName(player,fullName);
-      mark();
-    };
-    $('#tactics-replacement').onchange=e=>{
-      const id=e.target.value;
-      if(!id||!allowed(id))return;
-      const index=board.bench.indexOf(id);
-      if(index<0)return;
-      const outgoing=player.player_id;
-      if(allowed(outgoing))board.bench[index]=outgoing;
-      else board.bench.splice(index,1);
-      clearRoles(outgoing);
-      player.player_id=id;delete player.short_name;
-      board.selected=id;
-      render();mark();$('#tactics-replacement').focus();
+    const checked=new Set(entry.markers || []);
+    const markerButton=([key,glyph,label])=>`<button type="button" class="secondary"
+      data-tactics-marker="${key}" aria-label="${label}" title="${label}" aria-pressed="${checked.has(key)}">${glyph}</button>`;
+    const arrows=markers.slice(0,8).map(markerButton);
+    arrows.splice(4,0,`<span class="tactics-marker-center">${U.rating(number,true)}</span>`);
+    U.modal(`<h2>Ajustes del jugador</h2><p>${esc(fullName)} · ${esc(entry.position)}</p>
+      <form id="tactics-settings-form">
+        <p class="small muted">Tocá las flechas y los puntos que quieras mostrar en la cancha.</p>
+        <div class="tactics-direction-grid" role="group" aria-label="Direcciones del jugador">${arrows.join('')}</div>
+        <div class="row tactics-point-options" role="group" aria-label="Puntos del jugador"><span>Puntos</span>${markers.slice(8).map(markerButton).join('')}</div>
+        <details class="mb"><summary>Más ajustes del titular</summary>
+         <div class="field"><label for="tactics-selected-position">Posición en la formación</label><select id="tactics-selected-position">${positions(entry.position)}</select></div>
+         <div class="field"><label for="tactics-short-name">Apellido o nombre en cancha</label><input id="tactics-short-name" maxlength="32" value="${esc(entry.short_name || '')}" placeholder="${esc(shortName(entry,fullName))}"></div>
+         <div class="field"><label for="tactics-replacement">Reemplazar con un suplente</label><select id="tactics-replacement"${substitutes.length?'':' disabled'}><option value="">Elegí un suplente</option>${substitutes.map(id=>opt(id,name(id),'')).join('')}</select></div>
+        </details>
+        <div class="row end"><button type="button" class="secondary" onclick="U.closeModal()">Cancelar</button><button type="submit">Aplicar</button></div>
+      </form>`);
+    const form=$('#tactics-settings-form');
+    form.closest('.modal-card').classList.add('tactics-settings-card');
+    form.querySelectorAll('[data-tactics-marker]').forEach(button=>button.onclick=()=>{
+      const key=button.dataset.tacticsMarker;
+      if(checked.has(key))checked.delete(key);else checked.add(key);
+      button.setAttribute('aria-pressed',String(checked.has(key)));
+    });
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if (board!==target || !current() || !editable(target.cid) || !target.lineup.includes(entry)) return;
+      const replacement=$('#tactics-replacement').value;
+      entry.position=$('#tactics-selected-position').value;
+      if (replacement && allowed(replacement) && board.bench.includes(replacement)) {
+        const index=board.bench.indexOf(replacement);
+        if(allowed(id))board.bench[index]=id;
+        else board.bench.splice(index,1);
+        clearRoles(id);
+        entry.player_id=replacement;
+        delete entry.short_name;
+        entry.markers=[];
+      }else{
+        const label=$('#tactics-short-name').value.trim();
+        if(label)entry.short_name=label;
+        else delete entry.short_name;
+        entry.markers=markers.filter(([key])=>checked.has(key)).map(([key])=>key);
+      }
+      board.selected=null;
+      U.closeModal();
+      render();mark();
+      $('#tactics-roster').querySelectorAll('[data-pick]')[board.lineup.indexOf(entry)]?.focus({preventScroll:true});
     };
   }
 
   const clearRoles = (id) => Object.keys(board.roles).forEach((key) => { if (board.roles[key] === id) delete board.roles[key]; });
-  const editable = (cid) => !!S.user && (isAdmin() || S.myClub === cid) && S.season.status !== 'closed' && !S.season.historical;
+  const editable = (cid) => !!S.user && (st(cid)?.manager_id === S.user.id) && S.season.status !== 'closed' && !S.season.historical;
   const current = () => board && location.hash === board.hash && S.sid === board.sid;
   const mark = () => { board.dirty = true; $('#tactics-status').textContent = 'Cambios sin guardar'; };
   const name = (id) => U.player(id)?.name || 'Jugador fuera del plantel';
@@ -213,51 +227,50 @@
     if (location.hash !== routeHash || S.sid !== sid || !host.isConnected) return;
     if (error) { host.innerHTML = '<div class="empty">No se pudo cargar la formación. Volvé a intentarlo.</div>'; err(error); return; }
     if (!data || !Object.prototype.hasOwnProperty.call(data, 'tactics')) {
-      host.innerHTML = pageHead('Formación', esc(club(cid).name)) + '<div class="alert warn">Falta habilitar la formación en la base de datos. El administrador debe aplicar el archivo 20261107_tactics.sql indicado en el README. Los datos actuales se conservan.</div>'; return;
+      host.innerHTML = pageHead('Formación', esc(club(cid).name)) + '<div class="alert warn">La formación no está disponible. Avisale a un administrador.</div>';
+      return;
     }
     team.tactics = data.tactics;
     const existing = team.tactics || {};
     const roles = {...existing.roles};
     if (!Object.hasOwn(roles,'free_kicks_short') && roles.free_kicks) roles.free_kicks_short=roles.free_kicks;
     delete roles.free_kicks;
-    board = {cid,sid,hash:routeHash,lineup:(existing.lineup||[]).map(p=>({...p})),
+    board = {cid,sid,hash:routeHash,
+      lineup:(existing.lineup||[]).map(p=>({...p,markers:Array.isArray(p.markers)?p.markers:[]})),
       bench:[...(existing.bench||[])],roles,instructions:existing.instructions||'',
       favorite:JSON.parse(JSON.stringify(existing.favorite||{})),updatedAt:existing.updated_at,
-      selected:existing.lineup?.[0]?.player_id,tab:'roles',edit:editable(cid),dirty:false};
+      selected:null,tab:'lineup',edit:editable(cid),dirty:false};
     const edit=board.edit;
-    const icon=name=>edit?'':readerIcon(name);
-    const summaryTab=`<button type="button" data-tactics-tab="roles">${icon('notes')}${edit?'Roles y notas':'Resumen'}</button>`;
+    const icon=key=>edit?'':readerIcon(key);
+    const scheme=edit
+      ? `<div class="tactics-scheme"><label for="tactics-scheme">Formación base</label><select id="tactics-scheme"><option value="">Libre</option>${Object.keys(formations).map(key=>opt(key,key,board.favorite.scheme)).join('')}</select></div>`
+      : `<span class="tactics-scheme">Formación base <b>${esc(board.favorite.scheme||'Libre')}</b></span>`;
     const history=`Última modificación · <time id="tactics-last-change"></time>`;
-    host.innerHTML = pageHead('Formación', esc(club(cid).name), `${host.id === 'app' ? `<a class="btn secondary" href="#/s/${sid}/equipo/${cid}">Ver equipo</a>` : ''}${edit?'<button id="tactics-save" type="button">Guardar formación</button>':''}`) +
-      `${edit?`<div class="alert info tactics-history">${history}</div><p id="tactics-status" class="muted small" role="status"></p>`:''}
+    host.innerHTML = pageHead('Formación', esc(club(cid).name), `${host.id === 'app' ? `<a class="btn secondary" href="#/s/${sid}/equipo/${cid}">Ver equipo</a>` : ''}${edit?'<button id="tactics-save" type="button">Guardar formación</button>':'<span class="badge">Solo lectura</span>'}`) +
+      `<div class="${edit?'alert info tactics-history':'tactics-reader-history muted small'}">${icon('clock')}<span>${history}</span></div>
+      ${edit?'<p id="tactics-status" class="muted small" role="status"></p>':''}
       <div class="tactics-layout tactics-interactive${edit?'':' tactics-reader'}">
-        ${edit?'':`<div class="tactics-reader-history muted small">${icon('clock')}<span>${history}</span></div>`}
-        <section class="card"><div class="row between mb"><h3 class="tactics-pitch-heading">${icon('pitch')} Cancha</h3><span class="badge" id="tactics-count"></span></div>
-        <div id="tactics-pitch" class="tactics-pitch" aria-label="Campo vertical. Ataque hacia arriba"><div class="tactics-lines" aria-hidden="true"><i class="tactics-half"></i><i class="tactics-circle"></i><i class="tactics-area top"></i><i class="tactics-area bottom"></i></div><div id="tactics-pieces"></div></div></section>
-        <div class="tactics-side">
-          ${edit?'<section class="card" id="tactics-inspector"></section>':''}
-          <section class="card"><div class="tabs tactics-tabs" aria-label="Opciones de formación">
-            ${edit?'':summaryTab}
-            <button type="button" data-tactics-tab="lineup">${icon('lineup')}Titulares <span id="tactics-lineup-count"></span></button>
-            <button type="button" data-tactics-tab="bench">${icon('bench')}Banco <span id="tactics-bench-count"></span></button>
-            ${edit?summaryTab:''}
-            <button type="button" data-tactics-tab="favorite">${icon('tactics')}${edit?'Táctica favorita':'Táctica'}</button>
-          </div>
-          <div data-tactics-panel="lineup">
-            ${edit?`<form id="tactics-add" class="mb"><div class="field"><label for="tactics-player">Jugador</label><select id="tactics-player" required></select></div><div class="field"><label for="tactics-position">Posición en la formación</label><select id="tactics-position">${positions('MC')}</select></div><button type="submit">Agregar al campo</button></form>`:''}
-            <div id="tactics-roster" class="tactics-entries"></div>
-          </div>
-          <div data-tactics-panel="bench">
-            ${edit?'<form id="tactics-bench-add" class="mb"><div class="field"><label for="tactics-bench-player">Suplente</label><select id="tactics-bench-player" required></select></div><button type="submit">Agregar al banco</button></form>':''}
-            <div id="tactics-bench" class="tactics-entries"></div>
-          </div>
-          <div data-tactics-panel="roles">
-            ${edit?`<h3>Capitán y pelota parada</h3><div id="tactics-responsibilities"></div>
-            <h3>Indicaciones para el simulador</h3><label class="sr-only" for="tactics-instructions">Indicaciones para el simulador</label><textarea id="tactics-instructions" rows="4" maxlength="4000">${esc(board.instructions)}</textarea>`:readerNotes()}
-          </div>
-          <div data-tactics-panel="favorite"><h3>Táctica favorita</h3><div id="tactics-favorite"></div></div>
-          </section>
+        <div class="tactics-field-side"><section class="card"><div class="tactics-field-heading mb"><h3 class="tactics-pitch-heading">Cancha</h3>${scheme}<span class="badge" id="tactics-count"></span></div>
+        <div id="tactics-pitch" class="tactics-pitch" aria-label="Campo vertical. Ataque hacia arriba"><div class="tactics-lines" aria-hidden="true"><i class="tactics-half"></i><i class="tactics-circle"></i><i class="tactics-area top"></i><i class="tactics-area bottom"></i></div><div id="tactics-pieces"></div></div>
+        <p class="small muted tactics-help">${edit?'Arrastrá una ficha o tocá dos jugadores para intercambiar sus puestos.':'Las flechas y los puntos muestran las indicaciones individuales del DT.'}</p></section>
+        <section class="card tactics-notes">${edit?`<label for="tactics-instructions">Indicaciones para el simulador</label><textarea id="tactics-instructions" rows="4" maxlength="4000" placeholder="Ej. Minuto 65: entra el suplente por el extremo.">${esc(board.instructions)}</textarea>`:`<h3>Indicaciones para el simulador</h3><p class="tactics-instructions">${esc(board.instructions)||'Sin indicaciones adicionales.'}</p>`}</section></div>
+        <section class="card tactics-side"><div class="tabs tactics-tabs" aria-label="Opciones de formación">
+          <button type="button" data-tactics-tab="lineup">Titulares</button>
+          <button type="button" data-tactics-tab="bench">Suplentes</button>
+          <button type="button" data-tactics-tab="roles">Roles</button>
+          <button type="button" data-tactics-tab="favorite">Tácticas</button>
         </div>
+        <div data-tactics-panel="lineup">
+          <div id="tactics-roster" class="tactics-entries"></div>
+          ${edit?`<form id="tactics-add" class="mt"><div class="field"><label for="tactics-player">Jugador</label><select id="tactics-player" required></select></div><div class="field"><label for="tactics-position">Posición en la formación</label><select id="tactics-position">${positions('MC')}</select></div><button type="submit">Agregar al campo</button></form>`:''}
+        </div>
+        <div data-tactics-panel="bench">
+          <div id="tactics-bench" class="tactics-entries"></div>
+          ${edit?'<form id="tactics-bench-add" class="mt"><div class="field"><label for="tactics-bench-player">Suplente</label><select id="tactics-bench-player" required></select></div><button type="submit">Agregar al banco</button></form>':''}
+        </div>
+        <div data-tactics-panel="roles"><div id="tactics-responsibilities"></div></div>
+        <div data-tactics-panel="favorite"><div id="tactics-favorite"></div></div>
+        </section>
       </div>`;
     document.querySelectorAll('[data-tactics-tab]').forEach(button=>button.onclick=()=>showTab(button.dataset.tacticsTab));
     showTab(board.tab);
@@ -269,6 +282,10 @@
     $('#tactics-pitch').style.setProperty('--team-disc-secondary', teamDiscColors(club(cid).secondary_color, '#ffffff').color);
     render();
     if (board.edit) {
+      $('#tactics-scheme').onchange=e=>{
+        if(e.target.value) applyScheme(e.target.value);
+        else {delete board.favorite.scheme;mark();}
+      };
       $('#tactics-player').addEventListener('change', (e) => { const p = U.player(e.target.value); if (p) $('#tactics-position').value = p.position; });
       $('#tactics-add').addEventListener('submit', (e) => {
         e.preventDefault();
@@ -298,34 +315,39 @@
 
   function render() {
     const { lineup, bench, edit } = board;
-    $('#tactics-count').textContent = `${lineup.length}/11 · Ataque ↑`;
-    $('#tactics-lineup-count').textContent = edit ? `· ${lineup.length}` : lineup.length;
+    $('#tactics-count').textContent = `${lineup.length} titulares`;
     $('#tactics-pieces').innerHTML = lineup.map((p,i)=>{
-      const fullName=name(p.player_id), player=U.player(p.player_id);
-      const label=shortName(p,fullName);
-      const number=player?.number ?? (player?.name ? label.slice(0,1).toUpperCase() : '—');
+      const fullName=name(p.player_id), player=U.player(p.player_id), label=shortName(p,fullName);
+      const number=positionalRating(player,p.position);
+      const choices=markers.filter(([key])=>p.markers?.includes(key));
       const tag=edit?'button':'div';
-      return `<${tag} ${edit?'type="button"':''} class="tactics-piece ${edit?'movable':''}" data-index="${i}"
-        style="left:${Number(p.x)}%;top:${Number(p.y)}%" title="${esc(fullName)}"
-        ${edit?`aria-label="Seleccionar ${esc(fullName)}, ${esc(p.position)}" aria-pressed="${board.selected===p.player_id}"`:''}>
-        <span class="tactics-disc">${esc(number)}</span><span class="tactics-token-label"><span class="tactics-name">${esc(label)}</span>${U.positionBadge(p.position)}</span>
+      const aria=[fullName,p.position,number==null?'Media no disponible':`Media ${number}`,...choices.map(([, ,label])=>label)].join(', ');
+      return `<${tag} ${edit?'type="button"':'role="img"'} class="tactics-piece ${edit?'movable':''}" data-index="${i}"
+        style="left:${Number(p.x)}%;top:${Number(p.y)}%" title="${esc(aria)}" aria-label="${esc(aria)}"
+        ${edit?`aria-pressed="${board.selected===p.player_id}"`:''}>
+        <span class="tactics-chip-orbit" aria-hidden="true"><span class="tactics-disc">${U.rating(number,true)}</span>
+        ${choices.map(([key,glyph,,x,y])=>`<span class="tactics-pitch-marker ${key.startsWith('dot-')?'is-dot':''}" style="left:${x}%;top:${y}%">${glyph}</span>`).join('')}</span>
+        <span class="tactics-token-label" aria-hidden="true"><span class="tactics-name">${esc(label)}</span>${U.positionBadge(p.position)}</span>
       </${tag}>`;
     }).join('');
-    $('#tactics-roster').innerHTML = lineup.map((p,i)=>`<div class="tactics-row">${U.positionBadge(p.position)}
-      <div>${U.playerLabel(U.player(p.player_id)||{name:name(p.player_id)})} ${U.sancBadges(p.player_id)}
-      ${!allowed(p.player_id)?'<span class="sanc">Fuera del plantel</span>':''}</div>
-      ${edit?`<button type="button" class="xs secondary" data-pick="${i}">Editar</button><button type="button" class="xs danger" data-remove="${i}" aria-label="Quitar ${esc(name(p.player_id))}">Quitar</button>`:''}</div>`).join('') || '<p class="muted small">Sin jugadores en el campo.</p>';
-    $('#tactics-bench-count').textContent = edit ? `· ${bench.length}/12` : bench.length;
-    $('#tactics-bench').innerHTML = bench.map((id, i) => `<div class="tactics-row">${U.positionBadge(U.player(id)?.position || '—')}<div><b>${U.playerLabel(U.player(id)||{name:name(id)})}</b>${!allowed(id) ? '<div class="sanc">Ya no pertenece al plantel</div>' : ''}${U.sancBadges(id)}</div>${edit ? `<button type="button" class="xs danger" data-bench-remove="${i}" aria-label="Quitar del banco a ${esc(name(id))}">Quitar</button>` : ''}</div>`).join('') || '<p class="muted small">Sin suplentes seleccionados.</p>';
-    $('#tactics-responsibilities').innerHTML = Object.entries(responsibilities).map(([key,label]) => {
+    const rosterTable=(rows,empty)=>rows.length?`<table class="tactics-roster-table"><thead><tr><th>Jugador</th><th>Puesto</th><th class="num">Media</th>${edit?'<th aria-label="Acciones"></th>':''}</tr></thead><tbody>${rows.join('')}</tbody></table>`:`<p class="muted small">${empty}</p>`;
+    const rosterRow=(id,position,number,actions)=>`<tr>
+      <td>${U.playerLabel(U.player(id)||{name:name(id)})} ${U.sancBadges(id)} ${!allowed(id)?'<span class="sanc">Fuera del plantel</span>':''}</td>
+      <td>${U.positionBadge(position)}</td><td class="num">${U.rating(number,true)}</td>${edit?`<td><div class="row tactics-row-actions">${actions}</div></td>`:''}</tr>`;
+    $('#tactics-roster').innerHTML = rosterTable(lineup.map((p,i)=>rosterRow(p.player_id,p.position,positionalRating(U.player(p.player_id),p.position),
+      `<button type="button" class="xs secondary" data-pick="${i}" aria-label="Ajustes de ${esc(name(p.player_id))}" title="Ajustes">⚙</button>
+       <button type="button" class="xs secondary" data-remove="${i}" aria-label="Quitar ${esc(name(p.player_id))}" title="Quitar">×</button>`)), 'Sin jugadores en el campo.');
+    $('#tactics-bench').innerHTML = rosterTable(bench.map((id,i)=>rosterRow(id,U.player(id)?.position||'—',U.player(id)?.overall,
+      `<button type="button" class="xs secondary" data-bench-remove="${i}" aria-label="Quitar del banco a ${esc(name(id))}" title="Quitar">×</button>`)), 'Sin suplentes seleccionados.');
+    $('#tactics-responsibilities').innerHTML = Object.entries(responsibilities).map(([key,label],i) => {
       const selected = board.roles[key] || '';
-      if (!edit) return `<div class="tactics-reader-role"><span>${label}</span><b class="${selected?'':'muted'}">${selected ? esc(name(selected)) : 'Sin asignar'}</b></div>`;
+      const title=`<span class="tactics-role-icon" aria-hidden="true">${roleIcons[i]}</span><span id="tactics-role-label-${key}">${label}</span>`;
+      if (!edit) return `<div class="tactics-reader-role"><span class="tactics-role-label">${title}</span><b class="${selected?'':'muted'}">${selected ? esc(name(selected)) : 'Sin asignar'}</b></div>`;
       const candidates = lineup.map((p) => opt(p.player_id, name(p.player_id), selected)).join('');
       const missing = selected && !lineup.some((p) => p.player_id === selected) ? opt(selected, name(selected) + ' (ya no es titular)', selected) : '';
-      return `<div class="field"><label for="tactics-role-${key}">${label}</label><select id="tactics-role-${key}" data-role="${key}"><option value="">Sin asignar</option>${missing}${candidates}</select></div>`;
+      return `<div class="field"><label class="tactics-role-label" for="tactics-role-${key}">${title}</label><select aria-labelledby="tactics-role-label-${key}" id="tactics-role-${key}" data-role="${key}"><option value="">Sin asignar</option>${missing}${candidates}</select></div>`;
     }).join('');
     if (!edit) return;
-    drawInspector();
     document.querySelectorAll('[data-role]').forEach((el) => el.addEventListener('change', () => { if (el.value) board.roles[el.dataset.role]=el.value; else delete board.roles[el.dataset.role]; mark(); }));
     document.querySelectorAll('[data-bench-remove]').forEach((el) => el.addEventListener('click', () => { bench.splice(+el.dataset.benchRemove, 1); render(); mark(); }));
     const available = squad(board.cid).filter((p) => !lineup.some((t) => t.player_id === p.id) && !bench.includes(p.id));
@@ -333,33 +355,70 @@
     $('#tactics-bench-player').innerHTML = $('#tactics-player').innerHTML;
     $('#tactics-bench-add button').disabled = bench.length >= 12 || !available.length;
     $('#tactics-add button').disabled = lineup.length >= 11 || !available.length;
-    document.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>{selectPlayer(lineup[+el.dataset.pick].player_id);$('#tactics-selected-position').focus();});
+    document.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>playerSettings(lineup[+el.dataset.pick]));
     document.querySelectorAll('[data-remove]').forEach(el=>el.onclick=()=>{
       const [removed]=lineup.splice(+el.dataset.remove,1);
       clearRoles(removed.player_id);
       if(board.selected===removed.player_id)board.selected=lineup[0]?.player_id;
       render();mark();
     });
-    document.querySelectorAll('.tactics-piece').forEach((el) => {
-      el.addEventListener('click',()=>selectPlayer(lineup[+el.dataset.index].player_id));
-      el.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault(); el.focus(); selectPlayer(lineup[+el.dataset.index].player_id); el.setPointerCapture(e.pointerId);
-        const rect = $('#tactics-pitch').getBoundingClientRect(), p = lineup[+el.dataset.index];
-        const start = { x: e.clientX, y: e.clientY, px: p.x, py: p.y };
-        const move = (ev) => { if (ev.pointerId !== e.pointerId) return; place(el, p, start.px + (ev.clientX - start.x) / rect.width * 100, start.py + (ev.clientY - start.y) / rect.height * 100); };
-        const end = (ev) => { if (ev.pointerId !== e.pointerId) return; el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); };
-        el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-      });
-      el.addEventListener('keydown', (e) => {
-        const delta = { ArrowLeft: [-2,0], ArrowRight: [2,0], ArrowUp: [0,-2], ArrowDown: [0,2] }[e.key];
-        if (!delta) return; e.preventDefault(); const p = lineup[+el.dataset.index]; place(el, p, p.x + delta[0], p.y + delta[1]);
-      });
+    document.querySelectorAll('.tactics-piece').forEach(el=>{
+      const entry=lineup[+el.dataset.index];
+      const tap=()=>{
+        const chosen=lineup.find(p=>p.player_id===board.selected);
+        if(chosen&&chosen!==entry) swapPositions(chosen,entry);
+        else selectPlayer(chosen ? null : entry.player_id);
+      };
+      el.onclick=e=>{if(e.detail===0)tap();};
+      el.onpointerdown=e=>{
+        if(e.button!==0)return;
+        el.focus({preventScroll:true});
+        el.setPointerCapture(e.pointerId);
+        const pitch=$('#tactics-pitch').getBoundingClientRect();
+        const origin={x:entry.x,y:entry.y};
+        let moved=false;
+        el.onpointermove=ev=>{
+          if(ev.pointerId!==e.pointerId)return;
+          const dx=ev.clientX-e.clientX,dy=ev.clientY-e.clientY;
+          if(!moved && Math.hypot(dx,dy)<6)return;
+          moved=true;
+          el.style.left=Math.max(9,Math.min(91,origin.x+dx/pitch.width*100))+'%';
+          el.style.top=Math.max(7,Math.min(91,origin.y+dy/pitch.height*100))+'%';
+        };
+        const finish=ev=>{
+          if(ev.pointerId!==e.pointerId)return;
+          el.onpointermove=el.onpointerup=el.onpointercancel=null;
+          if(ev.type==='pointercancel'){
+            el.style.left=origin.x+'%';el.style.top=origin.y+'%';
+            return;
+          }
+          if(!moved){tap();return;}
+          const x=(ev.clientX-pitch.left)*100/pitch.width,y=(ev.clientY-pitch.top)*100/pitch.height;
+          const hit=lineup.filter(p=>p!==entry && Math.hypot((p.x-x)*pitch.width/100,(p.y-y)*pitch.height/100)<25)
+            .sort((a,b)=>Math.hypot((a.x-x)*pitch.width,(a.y-y)*pitch.height)-Math.hypot((b.x-x)*pitch.width,(b.y-y)*pitch.height))[0];
+          if(hit) swapPositions(entry,hit);
+          else {place(el,entry,parseFloat(el.style.left),parseFloat(el.style.top));selectPlayer(null);}
+        };
+        el.onpointerup=el.onpointercancel=finish;
+      };
+      el.onkeydown=e=>{
+        const delta={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key];
+        if(!delta)return;
+        e.preventDefault();place(el,entry,entry.x+delta[0],entry.y+delta[1]);
+      };
     });
   }
-  function place(el, p, x, y) {
-    p.x = Math.max(9, Math.min(91, x)); p.y = Math.max(7, Math.min(91, y));
-    el.style.left = `${p.x}%`; el.style.top = `${p.y}%`; mark();
+  function swapPositions(first,second) {
+    [first.x,second.x]=[second.x,first.x];
+    [first.y,second.y]=[second.y,first.y];
+    [first.position,second.position]=[second.position,first.position];
+    board.selected=null;
+    render();mark();
+    $('#tactics-pieces').children[board.lineup.indexOf(first)]?.focus({preventScroll:true});
+  }
+  function place(el,p,x,y) {
+    p.x=Math.max(9,Math.min(91,x));p.y=Math.max(7,Math.min(91,y));
+    el.style.left=p.x+'%';el.style.top=p.y+'%';mark();
   }
   async function save() {
     if (!current() || !editable(board.cid)) return;
