@@ -113,7 +113,8 @@
   const host = $('#home-tools');
   if (!host || !S.season) return;
   const current = feedData.turns.find(turn => turn.state !== 'completed');
-  const pendingMatches = S.matches.filter(match => match.status === 'pending');
+  const pause = current?.kind === 'pause';
+  const pendingMatches = pause ? [] : S.matches.filter(match => match.status === 'pending');
   const belongsToMyClub = match => S.myClub && [match.home_club_id, match.away_club_id].includes(S.myClub);
   const myMatch = current?.matches?.find(match => match.status === 'pending' && belongsToMyClub(match))
     || pendingMatches.find(belongsToMyClub);
@@ -139,10 +140,10 @@
     </section>`;
   }
   host.innerHTML = `<section class="card"><div class="row between"><h3>Próximo turno de simulación</h3>${current?.kind === 'league' ? '<span class="badge">Fecha compartida</span>' : ''}</div>
-    ${current ? `<p><b>${turnTitle(current)}</b></p><p class="small muted">${current.played}/${current.expected} partidos · ${turnState(current)}${current.scheduled_at ? ' · ' + date(current.scheduled_at) : ''}</p>
+    ${current ? `<p><b>${turnTitle(current)}</b></p><p class="small muted">${pause ? 'Sin partidos' : `${current.played}/${current.expected} partidos · ${turnState(current)}`}${current.scheduled_at ? ' · ' + date(current.scheduled_at) : ''}</p>
       ${current.expected > 0 ? `<progress class="home-turn-progress" value="${Math.min(current.played, current.expected)}" max="${current.expected}" aria-label="Partidos completados"></progress>` : ''}` : empty('No hay turnos pendientes en el calendario.')}
-    <h4>${myMatch ? 'Tu próximo partido' : 'Próximos partidos'}</h4>
-    ${next.length ? next.map(match => U.matchRow(match, { sub: item => esc(U.comp(item.competition_id)?.name) + ' · ' + esc(U.STAGE[item.stage] || item.stage) + ' ' + item.round })).join('') : empty('No hay partidos pendientes para mostrar.')}
+    ${pause ? '' : `<h4>${myMatch ? 'Tu próximo partido' : 'Próximos partidos'}</h4>
+    ${next.length ? next.map(match => U.matchRow(match, { sub: item => esc(U.comp(item.competition_id)?.name) + ' · ' + esc(U.STAGE[item.stage] || item.stage) + ' ' + item.round })).join('') : empty('No hay partidos pendientes para mostrar.')}`}
     <div class="row mt"><a class="btn secondary sm" href="${link('calendario')}">Ver calendario</a><a href="${link('fixture')}">Ver fixture →</a></div>
   </section>`;
   $('#home-market').innerHTML = `<section class="card"><h3>Mercado y subastas</h3>
@@ -371,19 +372,148 @@
   modal(`<h2>Usar premio</h2><p>${esc(prizeTitle(p))}</p>${p.kind==='gym'?`<p class="muted small">Portería sube en arqueros y queda en 50 en jugadores de campo. La media se recalcula con PES.</p>`:''}<form id="prize-use-form"><div class="field"><label>Jugador</label><select name="player" required><option value="">Elegí un jugador de tu plantel</option>${players.map(pl=>U.opt(pl.id,`${pl.name} · ${pl.age} años`,'')).join('')}</select></div>${p.kind==='card'&&p.config.mode==='choice'?`<div class="field"><label>Tarjeta</label><select name="card">${cardOptions('')}</select></div>`:''}<p class="small muted">${p.kind==='gym'?'Se suma a las 23 habilidades, con tope 99. La media se recalcula con la fórmula PES.':'No se puede asignar una tarjeta que el jugador ya tiene.'} La aplicación consume el vale.</p><button>Aplicar premio</button></form>`);
   $('#prize-use-form').onsubmit=e=>saveForm(e,'prize_use',f=>({p_season:S.sid,p_award:a.id,p_player:f.get('player'),p_card:f.get('card')||null}),U.refresh);
  }
- const turnTitle=t=>esc(t.competition_name)+' · '+(t.kind==='league'?'Fecha '+t.round:esc(U.STAGE[t.stage]||t.stage)+(t.stage==='group'?' · Fecha '+t.round:''));
- const turnState=t=>({completed:'Completado',undefined:'Participantes o partidos pendientes de definir',in_progress:'En curso',pending:'Pendiente'}[t.state]);
+ const turnPhase = t => t.kind==='league' ? 'Fecha '+t.round : t.kind==='promotion' ? (t.leg===1?'Ida':'Vuelta')
+  : (U.STAGE[t.stage] || t.stage)+(t.stage==='group'?' · Fecha '+t.round:'');
+ const turnTitle = t => esc(t.competition_name)+(t.kind==='pause'?'':' · '+esc(turnPhase(t)));
+ const turnState = t => ({completed:'Completado',undefined:'Partidos por definir',in_progress:'En curso',pending:'Pendiente',pause:'Sin partidos'}[t.state]);
+ const calendarLeagues = () => S.competitions.filter(c=>c.kind==='league').sort((a,b)=>a.tier-b.tier);
+ const promotion = () => S.competitions.find(c=>c.kind==='promotion') || {kind:'promotion',name:'UML Promociones'};
+ const turnCompetitions = t => t.kind==='league' ? calendarLeagues() : t.kind==='promotion' ? [promotion()]
+  : [U.comp(t.competition_id)].filter(Boolean);
+ const calendarCrest = c => U.competitionMark(c,'calendar-competition-mark');
+ let calendarSeason, expandedTurns=new Set(), editingTurn=null;
+ function showTurnFixtures(t) {
+  if(!t.matches.length) return '<p class="muted small">Los partidos de este turno todavía no están definidos.</p>';
+  const groups = new Map();
+  for(const match of t.matches) {
+   if(!groups.has(match.competition_id))groups.set(match.competition_id,[]);
+   groups.get(match.competition_id).push(match);
+  }
+  return [...groups].sort(([a],[b])=>(U.comp(a)?.sort_order||0)-(U.comp(b)?.sort_order||0)).map(([id,matches])=>`
+   <section><h4 class="row">${calendarCrest(U.comp(id))}${esc(U.comp(id)?.name||t.competition_name)}</h4>
+   ${matches.map(m=>`<div class="calendar-game">${U.matchRow(m,{scorers:false})}
+    <div class="row calendar-game-links small"><span class="muted">Simulador: ${esc(U.profile(m.simulator_id)?.username||'Sin asignar')}</span>
+    <a href="${link('pizarra',m.home_club_id)}">Formación local</a><a href="${link('pizarra',m.away_club_id)}">Formación visitante</a></div></div>`).join('')}</section>`).join('');
+ }
  U.register('calendario',async()=>{
-  const f=await pageFeed('Calendario de simulación');if(!f)return;const current=f.turns.find(t=>t.state!=='completed');
-  $('#app').innerHTML=U.pageHead('Calendario de simulación',esc(S.season.name),editable()?'<button id="turn-new">Agregar turno</button><button class="secondary" id="turn-publish">Publicar / avisar próximo turno</button>':'')+empty('Premier y Championship comparten fecha y turno. El turno se completa al cargar todos los resultados de ambas ligas. Horarios de Argentina.')+f.turns.map((t,i)=>`<div class="card ${current?.id===t.id?'current-turn':''}"><div class="row between"><h3>Turno ${i+1} · ${turnTitle(t)}</h3><span class="badge ${t.state==='completed'?'green':''}">${turnState(t)}</span></div>${t.scheduled_at?'<p>Programado: '+date(t.scheduled_at)+'</p>':''}<p>${t.played}/${t.expected} partidos completados${current?.id===t.id?' · Próximo turno de simulación':''}</p>${t.matches.map(m=>`<div class="calendar-game">${U.matchRow(m)}<span class="small muted">Simulador: ${esc(U.profile(m.simulator_id)?.username||'Sin asignar')}</span><div class="row"><a href="${link('pizarra',m.home_club_id)}">Formación local</a><a href="${link('pizarra',m.away_club_id)}">Formación visitante</a></div></div>`).join('')}${editable()?`<div class="row mt"><button class="xs secondary" data-turn-edit="${t.id}">Editar</button><button class="xs secondary" data-turn-id="${t.id}" data-turn-action="up">Subir</button><button class="xs secondary" data-turn-id="${t.id}" data-turn-action="down">Bajar</button><button class="xs danger" data-turn-id="${t.id}" data-turn-action="delete">Quitar turno</button></div>`:''}</div>`).join('')+(f.turns.length?'':empty('Todavía no hay turnos. El administrador define el orden; no se modifican fixtures.'));
-  if($('#turn-new'))$('#turn-new').onclick=()=>turnEditor();if($('#turn-publish'))$('#turn-publish').onclick=async()=>{try{await rpc('sim_publish',{p_season:S.sid});toast('Calendario publicado','ok');}catch(e){err(e);}};
-  document.querySelectorAll('[data-turn-edit]').forEach(b=>b.onclick=()=>turnEditor(f.turns.find(t=>t.id===b.dataset.turnEdit)));
-  document.querySelectorAll('[data-turn-action]').forEach(b=>b.onclick=async()=>{if(b.dataset.turnAction==='delete'&&!confirm('¿Quitar este turno del calendario? Los partidos se conservan.'))return;try{await rpc('sim_turn_action',{p_id:b.dataset.turnId,p_action:b.dataset.turnAction});await U.route();}catch(e){err(e);}});
+  const f=await pageFeed('Calendario de simulación');if(!f)return;
+  if(calendarSeason!==S.sid){calendarSeason=S.sid;expandedTurns.clear();editingTurn=null;}
+  const turns=f.turns, current=turns.find(t=>t.state!=='completed'), admin=editable();
+  const turnRows=turns.map((t,i)=>{
+   const pause=t.kind==='pause', active=current?.id===t.id;
+   const isOpen=expandedTurns.has(t.id);
+   return `<li class="calendar-turn ${pause?'calendar-pause':''} ${active?'calendar-current':''}">
+    <span class="calendar-turn-order" aria-label="Turno ${i+1}">${i+1}</span>
+    <div class="calendar-turn-body"><div class="row calendar-turn-title">
+      <span class="calendar-crests">${turnCompetitions(t).map(calendarCrest).join('')}</span>
+      <div><strong>${esc(t.competition_name)}</strong>${pause?'':`<div class="small muted">${esc(turnPhase(t))}</div>`}</div>
+    </div><div class="row calendar-turn-meta small">
+      ${active?'<span class="badge blue">Turno actual</span>':''}
+      ${!pause||t.break_completed?`<span class="badge ${t.state==='completed'?'green':''}">${turnState(t)}</span>`:''}
+      ${pause?'<b>Sin partidos</b>':`<span class="muted">${t.played}/${t.expected} partidos completados</span>`}
+      <span class="muted">${t.scheduled_at?date(t.scheduled_at):'Sin horario'}</span>
+    </div>${pause?'':`<button type="button" class="xs ghost" data-turn-expand="${t.id}" aria-controls="turn-fixtures-${t.id}" aria-expanded="${isOpen}">${isOpen?'Ocultar partidos ▴':'Ver partidos ▾'}</button>`}</div>
+    ${admin?`<div class="row calendar-turn-actions">
+      <button class="xs secondary" data-turn-id="${t.id}" data-turn-action="up" aria-label="Subir turno ${i+1}" ${i===0?'disabled':''}>↑</button>
+      <button class="xs secondary" data-turn-id="${t.id}" data-turn-action="down" aria-label="Bajar turno ${i+1}" ${i===turns.length-1?'disabled':''}>↓</button>
+      <button class="xs secondary" data-turn-edit="${t.id}">Editar</button>
+      ${pause&&active?`<button class="xs" data-turn-id="${t.id}" data-turn-action="complete_pause">Finalizar pausa</button>`:''}
+    </div>`:''}
+    ${pause?'':`<div class="calendar-fixtures" id="turn-fixtures-${t.id}" ${isOpen?'':'hidden'}>${showTurnFixtures(t)}</div>`}
+   </li>`;
+  }).join('');
+  $('#app').innerHTML=U.pageHead('Calendario de simulación',esc(S.season.name),admin?
+     '<button id="turn-new">Agregar turno</button><button class="secondary" id="turn-publish">Publicar / avisar próximo turno</button>':'')+
+   `<div class="calendar-layout"><section class="card calendar-sequence"><div class="row between"><h3>Secuencia</h3><span class="muted small">${turns.length} turnos</span></div>
+    ${turnRows?`<ol>${turnRows}</ol>`:empty('Todavía no hay turnos.')}</section>
+    <aside class="card calendar-editor" id="turn-editor" hidden></aside></div>`;
+  $('#turn-new')?.addEventListener('click',()=>renderTurnEditor(turns));
+  $('#turn-publish')?.addEventListener('click',async()=>{try{await rpc('sim_publish',{p_season:S.sid});toast('Calendario publicado','ok');}catch(e){err(e);}});
+  document.querySelectorAll('[data-turn-expand]').forEach(button=>button.onclick=()=>{
+   const id=button.dataset.turnExpand,open=!expandedTurns.has(id);
+   if(open)expandedTurns.add(id);else expandedTurns.delete(id);
+   button.setAttribute('aria-expanded',String(open));button.textContent=open?'Ocultar partidos ▴':'Ver partidos ▾';
+   document.getElementById(button.getAttribute('aria-controls')).hidden=!open;
+  });
+  document.querySelectorAll('[data-turn-edit]').forEach(button=>button.onclick=()=>renderTurnEditor(turns,turns.find(t=>t.id===button.dataset.turnEdit)));
+  document.querySelectorAll('[data-turn-action]').forEach(button=>button.onclick=()=>runTurnAction(button.dataset.turnId,button.dataset.turnAction,button));
+  if(admin&&editingTurn) renderTurnEditor(turns,turns.find(t=>t.id===editingTurn));
  });
- function turnEditor(t=null){
-  modal(`<h2>${t?'Editar':'Agregar'} turno</h2><form id="turn-form"><div class="field"><label>Competencia</label><select name="competition"><option value="league">Premier + Championship (fecha compartida)</option>${S.competitions.filter(c=>c.kind!=='league').map(c=>U.opt(c.id,c.name,t?.competition_id)).join('')}</select></div><div class="fields"><div><label>Fecha / número de ronda</label>${U.numberInput({ name: 'round', min: '1', max: '100', required: true, value: t?.round||1 })}</div><div><label>Fase (para copa, promociones o Supercup)</label><select name="stage">${Object.entries(U.STAGE).filter(([k])=>k!=='league').map(([k,v])=>U.opt(k,v,t?.stage||'group')).join('')}</select></div></div><div class="field"><label>Día y hora de Argentina (opcional)</label><input name="scheduled" type="datetime-local" value="${t?.scheduled_at?new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t.scheduled_at)).replace(' ','T'):''}"></div><button>Guardar turno</button></form>`);
-  const updateFields=()=>{const form=$('#turn-form'),league=form.elements.competition.value==='league';form.elements.stage.disabled=league;form.elements.round.disabled=!league&&form.elements.stage.value!=='group';};$('#turn-form [name=competition]').onchange=updateFields;$('#turn-form [name=stage]').onchange=updateFields;updateFields();
-  $('#turn-form').onsubmit=e=>saveForm(e,'sim_turn_save',f=>({p_season:S.sid,p_kind:f.get('competition')==='league'?'league':'competition',p_competition:f.get('competition')==='league'?null:f.get('competition'),p_stage:f.get('competition')==='league'?'league':f.get('stage'),p_round:Number(f.get('round')||1),p_scheduled:f.get('scheduled')?new Date(f.get('scheduled')+'-03:00').toISOString():null,p_id:t?.id||null}),U.route);
+ async function runTurnAction(id,action,button) {
+  if(action==='delete'&&!confirm('¿Quitar este turno del calendario? Los partidos se conservan.'))return;
+  if(action==='complete_pause'&&!confirm('¿Finalizar el turno de mitad de temporada y avanzar al siguiente?'))return;
+  button.disabled=true;
+  try {
+   await rpc('sim_turn_action',{p_id:id,p_action:action});
+   if(action==='delete'){expandedTurns.delete(id);editingTurn=null;}
+   await U.route();
+  }catch(e){err(e);}finally{if(button.isConnected)button.disabled=false;}
+ }
+ function turnDateInput(value) {
+  return value?new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)).replace(' ','T'):'';
+ }
+ function renderTurnEditor(turns,t=null) {
+  const aside=$('#turn-editor');if(!aside?.isConnected||!editable())return;
+  const choices=[...calendarLeagues().slice(0,1).map(()=>({id:'league',name:'Ligas'})),
+   ...S.competitions.filter(c=>['cup','supercup'].includes(c.kind) && (!c.format?.cancelled||c.id===t?.competition_id))
+    .map(c=>({id:c.id,name:c.name,mark:c})),{id:'pause',name:'Mitad de temporada'},{id:'promotion',name:'UML Promociones',mark:promotion()}];
+  const initial=t?.stage==='promotion'?'promotion':t?.kind==='competition'?t.competition_id:t?.kind||choices[0].id;
+  editingTurn=t?.id||null;
+  aside.hidden=false;
+  aside.innerHTML=`<div class="row between"><h3>${t?'Editar':'Agregar'} turno</h3><button type="button" class="xs secondary" id="turn-close" aria-label="Cerrar editor">×</button></div>
+   <form id="turn-form"><fieldset><legend>Tipo de turno</legend>
+    <div class="calendar-turn-types">${choices.map(c=>`<label class="check"><input type="radio" name="kind" value="${esc(c.id)}" ${c.id===initial?'checked':''}>${c.mark?calendarCrest(c.mark):''}${esc(c.name)}</label>`).join('')}</div></fieldset>
+    <div class="field" data-turn-stage><label for="turn-stage">Fase</label><select name="stage" id="turn-stage"></select></div>
+    <div class="field" data-turn-round><label for="turn-round">Fecha</label>${U.numberInput({ id:'turn-round',name:'round', min:1,max:100,value:t?.round||1,required:true })}</div>
+    <div class="field" data-turn-leg><label for="turn-leg">Tramo</label><select name="leg" id="turn-leg">
+      ${t?'':'<option value="0">Ida y vuelta · 2 turnos</option>'}<option value="1">Ida</option><option value="2">Vuelta</option></select></div>
+    <p class="alert info small" data-turn-note hidden></p>
+    <div class="fields"><div class="field"><label for="turn-scheduled" data-turn-first-label>Día y hora</label><input id="turn-scheduled" name="scheduled" type="datetime-local" value="${esc(turnDateInput(t?.scheduled_at))}"></div>
+      <div class="field" data-turn-second hidden><label for="turn-second">Vuelta · Día y hora</label><input id="turn-second" name="second" type="datetime-local"></div></div>
+    <p class="muted small">Horario de Argentina · Opcional</p>
+    ${t?'':`<div class="field"><label for="turn-before">Ubicar en el calendario</label><select id="turn-before" name="before"><option value="">Al final de la secuencia</option>
+     ${turns.map((turn,i)=>`<option value="${turn.id}">Antes del turno ${i+1} · ${turnTitle(turn)}</option>`).join('')}</select></div>`}
+    <div class="row"><button type="submit">Guardar turno</button><button type="button" class="secondary" id="turn-cancel">Cancelar</button>
+      ${t?'<button type="button" class="danger" id="turn-delete">Quitar turno</button>':''}</div>
+   </form>`;
+  const form=$('#turn-form'), fields=form.elements;
+  fields.leg.value=String(t?.leg || (t?1:0));
+  function sync(resetStage=false){
+   const kind=fields.kind.value, c=U.comp(kind), cup=c?.kind==='cup', leg=Number(fields.leg.value);
+   if(resetStage&&cup){
+    const stages=['group','r64','r32','r16','qf','sf','final'].filter(stage=>stage!=='group'||c.format?.groups||t?.stage==='group');
+    fields.stage.innerHTML=stages.map(stage=>U.opt(stage,U.STAGE[stage],t?.competition_id===c.id?t.stage:'')).join('');
+   }
+   const round=kind==='league'||(cup&&fields.stage.value==='group');
+   const pair=kind==='promotion'&&leg===0;
+   for(const [field,selector,visible] of [[fields.stage,'stage',cup],[fields.round,'round',round],[fields.leg,'leg',kind==='promotion'],[fields.second,'second',pair]]){
+    form.querySelector('[data-turn-'+selector+']').hidden=!visible;field.disabled=!visible;
+   }
+   const note=form.querySelector('[data-turn-note]');
+   note.hidden=kind!=='pause'&&kind!=='promotion';
+   note.textContent=kind==='pause'?'1 turno · Sin partidos':pair?'2 turnos consecutivos · Ida y vuelta':'1 turno · '+(leg===1?'Ida':'Vuelta');
+   form.querySelector('[data-turn-first-label]').textContent=kind==='promotion'?(leg===2?'Vuelta':'Ida')+' · Día y hora':'Día y hora';
+   form.querySelector('[type=submit]').textContent=t?'Guardar cambios':pair?'Agregar 2 turnos':'Agregar turno';
+  }
+  form.onchange=event=>sync(event.target.name==='kind');
+  sync(true);
+  function close(){editingTurn=null;aside.hidden=true;$('#turn-new')?.focus();}
+  $('#turn-close').onclick=$('#turn-cancel').onclick=close;
+  $('#turn-delete')?.addEventListener('click',event=>runTurnAction(t.id,'delete',event.currentTarget));
+  aside.querySelector('h3').scrollIntoView({block:'nearest'});
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const button=event.submitter, f=U.numericFormData(form),kind=f.get('kind'),competition=U.comp(kind);
+   const scheduled=value=>value?new Date(value+'-03:00').toISOString():null;
+   button.disabled=true;
+   try {
+    await rpc('sim_turn_save_v2',{p_season:S.sid,p_kind:competition?'competition':kind,p_competition:competition?.id||null,
+     p_stage:competition?.kind==='supercup'?'final':f.get('stage'),p_round:Number(f.get('round')||1),
+     p_scheduled:scheduled(f.get('scheduled')),p_id:t?.id||null,p_before:f.get('before')||null,
+     p_leg:Number(f.get('leg')||0),p_second:scheduled(f.get('second'))});
+    editingTurn=null;toast('Calendario actualizado','ok');await U.route();
+   }catch(error){err(error);}finally{if(button.isConnected)button.disabled=false;}
+  };
  }
  U.register('avisos',async()=>{
   if(!S.user){$('#app').innerHTML=U.pageHead('Avisos')+empty('Ingresá a tu cuenta para consultar tus avisos.');return;}
