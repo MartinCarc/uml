@@ -666,3 +666,42 @@ button.player-profile-link:hover { color:var(--navy); background:none; text-deco
   .tactics-pitch-marker { width:11px; height:11px; font-size:12px; }
   .tactics-pitch-marker.is-dot { width:8px; height:8px; }
 }
+
+/* Calendario de simulación */
+.calendar-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-items:start; }
+.calendar-layout:has(.calendar-editor:not([hidden])) { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); }
+.calendar-layout [hidden] { display:none !important; }
+.calendar-sequence { padding:14px; min-width:0; }
+.calendar-sequence ol { padding:0; margin:8px 0 0; list-style:none; }
+.calendar-turn { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:8px; padding:10px 8px; border-top:1px solid var(--line2); }
+.calendar-current { box-shadow:inset 3px 0 var(--blue); background:var(--tint); }
+.calendar-turn.calendar-pause { background:var(--amber-soft,#fff5e3); }
+.calendar-turn-order { font-weight:700; background:var(--line2); border-radius:7px; min-width:26px; text-align:center; padding:3px 5px; }
+.calendar-turn-title,.calendar-turn-meta { gap:5px; margin-bottom:3px; }
+.calendar-crests { display:flex; gap:2px; }
+.competition-mark.calendar-competition-mark { width:27px; height:30px; }
+.calendar-competition-mark .competition-placeholder { font-size:9px; padding:2px; }
+.calendar-turn-actions { gap:3px; justify-content:flex-end; }
+.calendar-fixtures { grid-column:1/-1; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:9px; min-width:0; }
+.calendar-fixtures section+section { border-top:1px solid var(--line); margin-top:10px; padding-top:8px; }
+.calendar-fixtures h4 { margin:0 0 4px; }
+.calendar-fixtures .match { padding:5px 2px; margin-bottom:3px; }
+.calendar-fixtures .match .home,.calendar-fixtures .match .away { min-width:0; overflow-wrap:anywhere; }
+.calendar-game-links { padding:0 3px; gap:4px 9px; }
+.calendar-editor { min-width:0; }
+.calendar-editor fieldset { border:0; padding:0; margin:0 0 10px; min-width:0; }
+.calendar-editor legend { font-weight:700; margin:0 0 4px; }
+.calendar-turn-types { display:flex; flex-wrap:wrap; gap:5px; }
+.calendar-turn-types .check { border:1px solid var(--line); border-radius:8px; display:flex; gap:4px; align-items:center; padding:5px; }
+.calendar-turn-types .check:has(:checked) { background:var(--tint); border-color:var(--blue); }
+.calendar-turn-types .calendar-competition-mark { width:19px; height:21px; }
+.calendar-editor input[type=datetime-local] { min-width:0; }
+@media(max-width:850px) {
+ .calendar-layout:has(.calendar-editor:not([hidden])) { grid-template-columns:minmax(0,1fr); }
+ .calendar-editor { grid-row:1; }
+}
+@media(max-width:480px) {
+ .calendar-turn { grid-template-columns:auto minmax(0,1fr); }
+ .calendar-turn-actions { grid-column:2; justify-content:flex-start; }
+ .calendar-fixtures .match .crest { width:18px; height:18px; }
+}
