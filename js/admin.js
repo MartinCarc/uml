@@ -159,51 +159,137 @@
   };
 
   // ================= PANEL ADMIN =================
-  let tab = 'temporada';
-  A.adminTab = (k) => { if(['sorteos','calendario','registro-edit'].includes(k)){location.hash=`#/s/${S.sid}/${k}`;return;} if(k==='subastas'){location.hash=`#/s/${S.sid}/subastas`;return;} if(k === 'option-file') { location.hash = '#/option-file/admin'; return; } tab = k; U.route(); };
-  register('admin', async () => {
+  const adminGroups = [
+    ['Temporada', [['temporada','Estado de la temporada'], ['configuracion','Configuración']]],
+    ['Competencias', [['competencias','Competencias'], ['calendario','Calendario','calendario'], ['partidos','Partidos'], ['rivalidades','Rivalidades'], ['sanciones','Sanciones']]],
+    ['Clubes y jugadores', [['clubes','Clubes y DTs'], ['jugadores','Jugadores'], ['option-file','Option File','/option-file/admin'], ['registro-edit','Registro EDIT','registro-edit']]],
+    ['Economía', [['banco','UML Bank','banco'], ['sponsors','Sponsors'], ['subastas','Subastas','subastas'], ['sorteos','Sorteos','sorteos']]],
+    ['Administración del sitio', [['usuarios','Usuarios'], ['auditoria','Auditoría']]]
+  ];
+  const adminSections = {
+    temporada:tabSeason, configuracion:tabSeasonSettings, clubes:tabClubs, jugadores:tabPlayers,
+    competencias:tabComps, rivalidades:tabRivalries, partidos:tabMatches,
+    sanciones:tabSanctions, usuarios:tabUsers, auditoria:tabAudit, sponsors:U.sponsorAdmin
+  };
+  const desktopAdmin = matchMedia('(min-width: 761px)');
+  desktopAdmin.addEventListener('change', event => {
+    const menu = $('#admin-menu');
+    if (menu) menu.open = event.matches;
+  });
+  const adminLink = key => `#/s/${S.sid}/admin${key==='temporada'?'':'/'+key}`;
+  const adminDestination = (key,page) => !page ? adminLink(key) : page.startsWith('/') ? '#'+page : `#/s/${S.sid}/${page}`;
+  const settingsGroups = [['general','General'],['economia','Economía'],['entradas','Entradas'],['sanciones','Sanciones'],['premios','Premios']];
+  let settingsGroup = 'general', settingsSeason;
+
+  // Mantener todos los campos en un mismo formulario al cambiar de grupo.
+  function bindSeasonSettings() {
+    const form = $('#admin-season-config');
+    if (!form) return;
+    const switches = [...form.querySelectorAll('[data-config-group]')];
+    const panels = [...form.querySelectorAll('[data-config-panel]')];
+    function show(key) {
+      settingsGroup = key;
+      switches.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.configGroup===key)));
+      panels.forEach(panel => { panel.hidden = panel.dataset.configPanel!==key; });
+    }
+    switches.forEach(button => button.addEventListener('click', () => show(button.dataset.configGroup)));
+    let handlingInvalid = false;
+    form.addEventListener('invalid', event => {
+      if (handlingInvalid) return;
+      const panel = event.target.closest('[data-config-panel]');
+      if (!panel) return;
+      handlingInvalid = true;
+      show(panel.dataset.configPanel);
+      for (const detail of panel.querySelectorAll('details')) {
+        if (detail.contains(event.target)) detail.open = true;
+      }
+      queueMicrotask(() => { handlingInvalid = false; });
+    }, true);
+    show(settingsGroup);
+  }
+
+  register('admin', async (section) => {
     if (!guard()) return;
-    const currentTab = tab, routeHash = location.hash;
+    const tab = Object.hasOwn(adminSections,section) ? section : 'temporada';
+    const routeHash = location.hash;
     if (S.season.historical) return ($('#app').innerHTML = pageHead('Administración', esc(S.season.name)) + '<div class="empty">Esta temporada pertenece a una etapa archivada. Su historial se conserva para consulta.</div>');
+    if (settingsSeason!==S.sid) { settingsSeason=S.sid; settingsGroup='general'; }
     await loadProfiles();
-    const tabs = [['temporada', 'Temporada'], ['clubes', 'Clubes y DTs'], ['jugadores', 'Jugadores'], ['competencias', 'Competencias'], ['rivalidades', 'Rivalidades'], ['partidos', 'Partidos'], ['sanciones', 'Sanciones'], ['usuarios', 'Usuarios'], ['option-file', 'Option File'], ['subastas','Subastas'], ['sorteos','Sorteos'], ['calendario','Calendario'], ['registro-edit','Registro EDIT'], ['auditoria', 'Auditoría'], ['sponsors', 'Sponsors']];
-    const body = await ({ temporada: tabSeason, clubes: tabClubs, jugadores: tabPlayers, competencias: tabComps, rivalidades: tabRivalries, partidos: tabMatches, sanciones: tabSanctions, usuarios: tabUsers, auditoria: tabAudit, sponsors: U.sponsorAdmin }[currentTab])();
-    if (tab!==currentTab || location.hash!==routeHash) return;
-    $('#app').innerHTML = pageHead('Administración', esc(S.season.name) + ' ' + statusBadge(S.season.status), '<a class="btn secondary" href="#/solicitudes-acceso">Solicitudes de acceso</a>') + `<div class="tabs">${tabs.map(([k, v]) => `<button class="${k === tab ? 'active' : ''}" onclick="A.adminTab('${k}')">${v}</button>`).join('')}</div>${body}`;
+    if (location.hash!==routeHash) return;
+    const body = await adminSections[tab]();
+    if (location.hash!==routeHash) return;
+    const label = adminGroups.flatMap(([,links])=>links).find(([key])=>key===tab)[1];
+    const menu = adminGroups.map(([name,links])=>`<div class="admin-menu-group"><h3>${name}</h3>
+      ${links.map(([key,text,page])=>`<a href="${adminDestination(key,page)}" ${key===tab?'aria-current="page"':''}>${text}</a>`).join('')}</div>`).join('');
+    const shortcuts = tab==='temporada' ? `<a class="btn secondary sm" href="${adminLink('configuracion')}">Ver configuración →</a>`
+      : tab==='configuracion' ? `<a class="btn secondary sm" href="${adminLink('temporada')}">Ver estado →</a>` : '';
+    $('#app').innerHTML = `<div class="admin-page">${pageHead('Administración',esc(S.season.name)+' '+statusBadge(S.season.status),'<a class="btn secondary" href="#/solicitudes-acceso">Solicitudes de acceso</a>')}
+      <div class="admin-layout">
+        <details id="admin-menu" class="card admin-menu" ${desktopAdmin.matches?'open':''}><summary>Menú de administración</summary>
+          <nav aria-label="Administración">${menu}</nav></details>
+        <div class="admin-content"><div class="row between admin-view-head"><h2>${label}</h2>${shortcuts}</div>${body}</div>
+      </div></div>`;
+    bindSeasonSettings();
   });
 
   // ---- Temporada ----
-  async function tabSeason() {
-    const s = S.season; const c = cfg();
-    const num = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: k, step: 'any', value: c[k] })}</div>`;
-    const occ = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: `occ_${k}`, step: '0.05', min: '0', max: '1', value: c.occupancy[k] })}</div>`;
-    const mul = (k, label) => `<div><label>${label}</label>${U.numberInput({ name: `mul_${k}`, step: '0.05', min: '0', value: c.multipliers[k] })}</div>`;
+  function tabSeason() {
+    const s = S.season, queue = S.queue.length;
     const midpoint = !s.loan_midpoint_opened_at;
     const marketActions = s.market_open
       ? `<button class="danger" onclick="A.setMarket(false)">Cerrar mercado</button>${midpoint ? '<button class="secondary" onclick="A.setMarket(true,true)">Registrar este mercado como mitad de temporada</button>' : ''}`
       : `${midpoint ? '<button onclick="A.setMarket(true,true)">Abrir mercado de mitad de temporada</button>' : ''}
-        <button class="${midpoint ? 'secondary' : ''}" onclick="A.setMarket(true)">${midpoint ? 'Abrir otro mercado' : 'Abrir mercado'} (ejecuta ${S.queue.length} en espera)</button>`;
-    return `<div class="grid c2">
-      <div class="card"><h3>Estado</h3>
-        ${s.status === 'draft' ? `<p>La temporada está en preparación. Al iniciarla se conserva el saldo final de cada equipo y se acredita la TV según su división actual. El presupuesto inicial se entrega únicamente en la primera temporada de la etapa. Los sponsors elegidos se pagan al inicio. Antes, asigná los DTs y cargá los planteles.</p><button class="navy" onclick="A.startSeason()">Iniciar temporada</button>` : ''}
-        ${s.status === 'active' ? `<p><b>Mercado:</b> <span class="badge ${s.market_open ? 'green' : 'red'}">${s.market_open ? 'Abierto' : 'Cerrado'}</span> <span class="muted small">${esc(s.market_label || '')}</span></p>
-          <div class="row mb">${marketActions}</div>
-          <div class="hr"></div><p class="small muted">Cerrar la temporada: liquida bonus y devoluciones de sponsors, cobra la multa de fair play, devuelve las cesiones que vencen, suma un año a todos los jugadores y retira a los que llegan a ${c.retire_age}. No se puede deshacer.</p><button class="danger" onclick="A.closeSeason()">Cerrar temporada</button>` : ''}
-        ${s.status === 'closed' ? `<p>Temporada cerrada el ${date(s.closed_at)}.</p><a class="btn" href="#/nueva-temporada">Crear la temporada siguiente</a>` : ''}
-        ${retiringSoon()}
-        <div class="mt"><a class="btn secondary" href="#/s/${S.sid}/banco">Préstamos y liquidaciones · UML Bank</a></div>
-        ${s.status !== 'closed' ? '<div class="hr"></div><p class="small muted">Eliminar esta temporada borra sus competencias, resultados y movimientos. No se puede deshacer.</p><button class="danger" onclick="A.deleteSeasonModal()">Eliminar temporada</button>' : ''}
-      </div>
-      <div class="card"><h3>Configuración</h3><form onsubmit="A.saveSeasonConfig(event)">
-        <div class="fields"><div><label>Nombre</label><input name="name" value="${esc(s.name)}"></div></div>
-        <div class="kicker mb">Economía</div><div class="fields">${num('budget_tier1', 'Inicial Premier (solo temporada 1)')}${num('budget_tier2', 'Inicial Championship (solo temporada 1)')}${num('tv_tier1', 'TV Premier')}${num('tv_tier2', 'TV Championship')}${num('ticket_price', 'Precio entrada')}${num('fairplay_fine', 'Multa fair play')}${num('gym_cost', 'Gimnasio')}${num('squad_limit', 'Tope plantel')}${num('retire_age', 'Edad de retiro')}</div>
-        <div class="kicker mb">Ocupación del estadio</div><div class="fields">${occ('top4', '1° a 4°')}${occ('top8', '5° a 8°')}${occ('upper_half', 'Mitad superior')}${occ('lower_half', 'Mitad inferior')}${occ('relegation', 'Zona de descenso')}${num('relegation_zone', 'Equipos en zona descenso')}</div>
-        <div class="kicker mb">Multiplicadores</div><div class="fields">${mul('league', 'Liga')}${mul('derby', 'Clásico')}${mul('cup_early', 'Copa inicial')}${mul('cup_qf', 'Cuartos')}${mul('cup_sf', 'Semifinal')}${mul('promotion', 'Promoción')}${mul('final', 'Final')}</div>
-        <div class="kicker mb">Sanciones (partidos)</div><div class="fields">${num('sanction_red', 'Roja directa')}${num('sanction_second_yellow', 'Doble amarilla')}${num('sanction_yellows_per_ban', 'Amarillas por suspensión')}${num('sanction_yellow_ban', 'Partidos por acumulación')}${num('injury_minor', 'Lesión leve')}${num('injury_major', 'Lesión grave')}${num('yellow_points', 'Puntos fair play amarilla')}${num('red_points', 'Puntos fair play roja')}</div>
-        ${U.prizeFields(c.prizes)}
-        <button type="submit">Guardar configuración</button></form></div></div>`;
+        <button class="${midpoint ? 'secondary' : ''}" onclick="A.setMarket(true)">${midpoint ? 'Abrir otro mercado' : 'Abrir mercado'}</button>`;
+    const status = s.status==='draft' ? `<section class="card admin-market"><h3>Temporada en preparación</h3>
+        <p class="small muted">Al iniciar se acredita la TV según la división y se pagan los sponsors elegidos. El presupuesto inicial corresponde a la primera temporada de la etapa.</p>
+        <button class="navy" onclick="A.startSeason()">Iniciar temporada</button></section>`
+      : s.status==='active' ? `<section class="card admin-market">
+        <div class="row between"><h3>Mercado de pases</h3><span class="badge ${s.market_open?'green':'red'}">Mercado ${s.market_open?'abierto':'cerrado'}</span></div>
+        <p class="small muted">${queue===0?'Sin operaciones en espera':queue===1?'1 operación en espera':queue+' operaciones en espera'}${s.market_label ? ' · '+esc(s.market_label) : ''}</p>
+        <div class="row mt">${marketActions}</div></section>`
+      : `<section class="card"><h3>Temporada cerrada</h3><p class="muted">${date(s.closed_at)}</p><a class="btn" href="#/nueva-temporada">Crear la temporada siguiente</a></section>`;
+    const retiring = s.status==='active' ? S.players.filter(p=>p.club_id && p.age>=cfg().retire_age-1) : [];
+    return status+`<section class="card row between admin-bank-card"><div><h3>UML Bank</h3><p class="small muted">Préstamos y liquidaciones</p></div>
+      <a class="btn secondary sm" href="#/s/${S.sid}/banco">Ver UML Bank →</a></section>
+      ${retiring.length ? `<details class="card admin-disclosure"><summary><strong>Retiros al cierre</strong>
+        <span class="muted small">${retiring.length===1?'1 jugador alcanza':retiring.length+' jugadores alcanzan'} la edad de retiro</span></summary>
+        <ul>${retiring.map(p=>`<li>${U.playerLabel(p)} · ${esc(club(p.club_id)?.name)}</li>`).join('')}</ul></details>` : ''}
+      ${s.status!=='closed' ? `<details class="card admin-disclosure admin-danger"><summary><strong>Cierre y eliminación</strong>
+        <span class="muted small">Acciones irreversibles de temporada</span></summary>
+        ${s.status==='active' ? `<div class="admin-disclosure-body"><h3>Cerrar temporada</h3>
+          <p class="small muted">Liquida sponsors, cobra la multa de fair play, devuelve las cesiones que vencen, suma un año y retira a los jugadores que llegan a ${cfg().retire_age}.</p>
+          <button class="danger" onclick="A.closeSeason()">Cerrar temporada</button></div>` : ''}
+        <div class="admin-disclosure-body"><h3>Eliminar temporada</h3>
+          <p class="small muted">Elimina sus competencias, resultados y movimientos.</p><button class="danger" onclick="A.deleteSeasonModal()">Eliminar temporada</button></div>
+      </details>` : ''}`;
   }
-  function retiringSoon() { const age = cfg().retire_age - 1; const list = S.players.filter((p) => p.club_id && p.age >= age); return list.length ? `<div class="alert warn mt"><b>Se retiran al cerrar la temporada:</b> ${list.map((p) => `${U.playerLabel(p)} (${esc(club(p.club_id)?.name)})`).join(', ')}</div>` : ''; }
+
+  function tabSeasonSettings() {
+    const s = S.season, c = cfg();
+    const numericField = (name,label,value,options) => `<div><label for="season-${name}">${label}</label>${U.numberInput({id:`season-${name}`,name,value,...options})}</div>`;
+    const num = (k,label) => numericField(k,label,c[k],{step:'any'});
+    const occ = (k,label) => numericField('occ_'+k,label,c.occupancy[k],{step:'0.05',min:'0',max:'1'});
+    const mul = (k,label) => numericField('mul_'+k,label,c.multipliers[k],{step:'0.05',min:'0'});
+    const panels = {
+      general:`<div class="fields"><div><label for="season-name">Nombre</label><input id="season-name" name="name" value="${esc(s.name)}"></div>
+        ${num('squad_limit','Tope plantel')}${num('retire_age','Edad de retiro')}</div>`,
+      economia:`<h3>Presupuestos e ingresos</h3><div class="fields">
+        ${num('budget_tier1','Inicial Premier (solo temporada 1)')}${num('budget_tier2','Inicial Championship (solo temporada 1)')}${num('tv_tier1','TV Premier')}${num('tv_tier2','TV Championship')}</div>
+        <h3>Costos y multas</h3><div class="fields">${num('gym_cost','Gimnasio')}${num('fairplay_fine','Multa fair play')}</div>`,
+      entradas:`<h3>Precio y ocupación</h3><div class="fields">${num('ticket_price','Precio entrada')}${occ('top4', '1° a 4°')}${occ('top8', '5° a 8°')}${occ('upper_half', 'Mitad superior')}${occ('lower_half', 'Mitad inferior')}${occ('relegation', 'Zona de descenso')}${num('relegation_zone', 'Equipos en zona descenso')}</div>
+        <h3>Multiplicadores</h3><div class="fields">${mul('league','Liga')}${mul('derby','Clásico')}${mul('cup_early','Copa inicial')}${mul('cup_qf','Cuartos')}${mul('cup_sf','Semifinal')}${mul('promotion','Promoción')}${mul('final','Final')}</div>`,
+      sanciones:`<h3>Sanciones por partidos</h3><div class="fields">${num('sanction_red','Roja directa')}${num('sanction_second_yellow','Doble amarilla')}${num('sanction_yellows_per_ban','Amarillas por suspensión')}${num('sanction_yellow_ban','Partidos por acumulación')}${num('injury_minor','Lesión leve')}${num('injury_major','Lesión grave')}</div>
+        <h3>Fair play</h3><div class="fields">${num('yellow_points','Puntos fair play amarilla')}${num('red_points','Puntos fair play roja')}</div>`,
+      premios: U.prizeFields(c.prizes)
+    };
+    return `<form id="admin-season-config" class="card admin-config" onsubmit="A.saveSeasonConfig(event)">
+      <div class="row admin-config-groups" role="group" aria-label="Grupos de configuración">
+        ${settingsGroups.map(([key,label])=>`<button type="button" class="sm secondary" data-config-group="${key}" aria-pressed="${key===settingsGroup}" aria-controls="admin-config-${key}">${label}</button>`).join('')}
+      </div>
+      ${settingsGroups.map(([key])=>`<section id="admin-config-${key}" class="admin-config-panel" data-config-panel="${key}" ${key===settingsGroup?'':'hidden'}>${panels[key]}</section>`).join('')}
+      <div class="row admin-config-footer"><button type="submit">Guardar configuración</button></div>
+    </form>`;
+  }
   A.saveSeasonConfig = async (e) => {
     e.preventDefault(); const f = U.formData(e.target); const c = cfg(); const nc = { ...c, occupancy: { ...c.occupancy }, multipliers: { ...c.multipliers } };
     Object.entries(f).forEach(([k, v]) => { if (k === 'name' || k.startsWith('prize_')) return; if (k.startsWith('occ_')) nc.occupancy[k.slice(4)] = +v; else if (k.startsWith('mul_')) nc.multipliers[k.slice(4)] = +v; else nc[k] = +v; });
