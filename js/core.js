@@ -159,7 +159,7 @@ window.U = (() => {
   const NAV = [
     ['inicio', 'Inicio'],
     ['Competencias', [
-      ['tabla', 'Tabla'], ['fixture', 'Fixture'], ['calendario', 'Calendario'],
+      ['tabla', 'Tabla'], ['fixture', 'Fixture'], ['calendario', 'Calendario'], ['cronicas', 'Crónicas'],
       ['stats', 'Estadísticas'], ['mis-partidos', 'Mis partidos'],
     ]],
     ['Mercado', [
@@ -196,7 +196,7 @@ window.U = (() => {
     const ub = $('#userbox');
     if (S.user) {
       const p = S.profile; const initials = (p?.username || '?').slice(0, 1).toUpperCase();
-      ub.innerHTML = `<a href="#/perfil" class="avatar" title="Mi perfil">${p?.avatar_url ? `<img src="${esc(p.avatar_url)}">` : initials}</a><a href="#/perfil" style="color:#fff;font-weight:600">${esc(p?.username || '')}</a>${isAdmin() ? '<span class="badge white">admin</span>' : (p?.is_simulator ? '<span class="badge white">sim</span>' : '')}${S.sid ? `<a class="btn secondary sm" data-community-notices href="#/s/${S.sid}/avisos">Avisos</a>` : ''}<button class="secondary sm" onclick="A.logout()">Salir</button>`;
+      ub.innerHTML = `<a href="#/perfil" class="user-profile-link" title="Mi perfil"><span class="avatar" aria-hidden="true">${p?.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : initials}</span><span class="user-profile-name">${esc(p?.username || 'Mi perfil')}</span></a>${isAdmin() ? '<span class="badge white">admin</span>' : (p?.is_simulator ? '<span class="badge white">sim</span>' : '')}${S.sid ? `<a class="btn secondary sm" data-community-notices href="#/s/${S.sid}/avisos">Avisos</a>` : ''}<button class="secondary sm" onclick="A.logout()">Salir</button>`;
     } else ub.innerHTML = `<a class="btn sm" href="#/login">Ingresar</a>`;
     U.paintNoticeBadge?.();
   }
@@ -227,14 +227,14 @@ window.U = (() => {
       if (parts[0] === 'option-file') { renderNav('option-file'); return await routes['option-file'](parts[1]); }
       if (parts[0] === 'login') { renderNav(null); return routes.login(parts[1]); }
       if (parts[0] === 'solicitudes-acceso') { renderNav('admin'); return await routes['solicitudes-acceso'](); }
-      if (parts[0] === 'perfil') { renderNav(null); return routes.perfil(parts[1]); }
+      if (parts[0] === 'perfil') { renderNav(null); return await routes.perfil(parts[1]); }
       if (parts[0] === 'clubes') { renderNav(null); return await routes.clubes(); }
       if (parts[0] === 'nueva-temporada') { renderNav(null); return routes['nueva-temporada'](); }
       if (parts[0] === 's' && parts[1]) {
         const sid = parts[1], page = parts[2] || 'inicio';
         if (S.sid !== sid || !S.season || (S.auctionsTouched && page !== 'subastas')) { app.innerHTML = '<div class="loading">Cargando temporada…</div>'; await loadSeason(sid); S.auctionsTouched = false; }
         else S.myClub = S.user ? (S.seasonTeams.find((t) => t.manager_id === S.user.id)?.club_id || null) : null;
-        const map = { inicio: 'home-season', tabla: 'tabla', fixture: 'fixture', stats: 'stats', equipos: 'equipos', equipo: 'equipo', partido: 'partido', mercado: 'mercado', 'mi-equipo': 'mi-equipo', 'mis-partidos': 'mis-partidos', banco: 'banco', admin: 'admin', jugador: 'jugador', pizarra: 'pizarra', subastas: 'subastas', sorteos: 'sorteos', premios: 'premios', calendario: 'calendario', avisos: 'avisos', 'registro-edit': 'registro-edit' };
+        const map = { inicio: 'home-season', tabla: 'tabla', fixture: 'fixture', stats: 'stats', equipos: 'equipos', equipo: 'equipo', partido: 'partido', mercado: 'mercado', 'mi-equipo': 'mi-equipo', 'mis-partidos': 'mis-partidos', banco: 'banco', admin: 'admin', jugador: 'jugador', pizarra: 'pizarra', subastas: 'subastas', sorteos: 'sorteos', premios: 'premios', calendario: 'calendario', cronicas: 'cronicas', avisos: 'avisos', 'registro-edit': 'registro-edit' };
         U.themeForRoute?.(page,parts[3]);
         renderNav(page === 'registro-edit' ? 'admin' : page === 'equipo' ? 'equipos' : page === 'partido' ? 'fixture' : page === 'pizarra' && parts[3] === S.myClub ? 'mi-equipo' : page);
         const fn = routes[map[page]];
