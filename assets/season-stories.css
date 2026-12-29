@@ -49,7 +49,7 @@
 .story-profile-head h1 { margin: 0 0 5px; overflow-wrap: anywhere; }
 .story-profile-head .story-avatar { flex: none; width: 64px; height: 64px; font-size: 26px; border: 2px solid white; }
 .story-user { flex: 1 1 max(150px, 30%); min-width: 0; }
-.story-current-club { margin: 7px 0 0; }
+.story-current-club { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; margin: 7px 0 0; }
 .story-current-club a { color: white; }
 .story-profile-actions { flex-wrap: wrap; }
 .story-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin: 8px 0 0; }
