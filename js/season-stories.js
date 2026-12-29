@@ -31,7 +31,11 @@
     return `<span class="club">${U.crest(club)}<span>${esc(club?.name || 'Equipo')}</span></span>`;
   }
   function scoreline(m, club = U.club) {
-    return `<span class="story-scoreline">${clubMark(m.home_club_id, club(m.home_club_id))}<b>${score(m)}</b>${clubMark(m.away_club_id, club(m.away_club_id))}</span>`;
+    const played = m.status !== 'pending';
+    const competition = U.competitionIdentity(U.comp(m.competition_id));
+    return `<span class="story-scoreline" data-sport="${competition || ''}">${clubMark(m.home_club_id, club(m.home_club_id))}
+      <b${played ? '' : ' class="story-versus"'}>${played ? score(m) : 'vs.'}</b>
+      ${clubMark(m.away_club_id, club(m.away_club_id))}</span>`;
   }
   function gameLabel(m, club = U.club) {
     return `${club(m.home_club_id)?.name || 'Equipo'} ${score(m)} ${club(m.away_club_id)?.name || 'Equipo'}`
@@ -126,12 +130,12 @@
     const top = goals.map(g => `<div class="list-item"><span><b>${esc(g.name)}</b><span class="small muted story-sub">${esc(U.club(g.club)?.name || '')}</span></span><span class="badge">${g.count} ${g.count === 1 ? 'gol' : 'goles'}</span></div>`).join('');
     const table = updates.map(u => `<div class="list-item"><span>${clubMark(u.club)}<span class="small muted story-sub">${esc(u.competition)}</span></span><b>${esc(u.value)}</b></div>`).join('');
     const results = grouped.map(group => `<section><h3 class="row">${U.competitionMark(group.competition)}${esc(group.competition?.name || 'Resultados')}</h3>${group.matches.map(matchEntry).join('')}</section>`).join('');
-    const html = `<article class="card navy story-hero"><div><p class="kicker">${esc(formatTurn(turn))}</p><h2>${esc(title)}</h2><p>${esc(intro)}</p></div>${featured}</article>
+    const html = `<article class="card navy story-hero" data-sport="${turn.kind === 'league' ? '' : U.competitionIdentity(U.comp(main.competition_id)) || ''}"><div><p class="kicker">${esc(formatTurn(turn))}</p><h2>${esc(title)}</h2><p>${esc(intro)}</p></div>${featured}</article>
       <div class="story-columns">${table ? `<section class="card"><h2>${updatesHeading}</h2>${table}</section>` : ''}
       <section class="card"><h2>Goleadores del turno</h2>${top || empty('Sin goleadores registrados en este turno.')}</section></div>
       ${next ? `<section class="card"><p class="kicker">Próximo turno</p><h2>${esc(fixtureTitle)}</h2>
       ${next.scheduled_at ? `<p class="muted">${date(next.scheduled_at)}</p>` : ''}
-      ${nextGames.length ? `<div class="story-next">${nextGames.map(m => `<span>${clubMark(m.home_club_id)} <span class="muted">vs.</span> ${clubMark(m.away_club_id)}</span>`).join('')}</div>` : ''}
+      ${nextGames.length ? `<div class="story-next">${nextGames.map(m => `${scoreline(m)}`).join('')}</div>` : ''}
       <a href="${path('calendario')}">Ver calendario</a></section>` : ''}
       <details class="card story-results"><summary>Ver todos los resultados</summary>${results}</details>`;
     const text = [
@@ -262,7 +266,7 @@
       ${gyms.status === 'rejected' || transfers.status === 'rejected' ? failure('Parte de la actividad del club no se pudo cargar.') : ''}
       <div id="journal-items"></div></section><aside class="card"><h2>Próximo partido</h2>
       ${next ? `<p class="muted small">${esc(nextTurn ? formatTurn(nextTurn) : U.comp(next.competition_id)?.name || '')}</p>
-        <div class="story-next">${clubMark(next.home_club_id)} <span class="muted">vs.</span> ${clubMark(next.away_club_id)}</div>
+        <div class="story-next">${scoreline(next)}</div>
         ${nextTurn?.scheduled_at ? `<p class="small muted">${date(nextTurn.scheduled_at)}</p>` : ''}
         <a href="${path('partido', next.id)}">Ver partido</a>` : empty('Sin partidos pendientes definidos.')}</aside></div></section>`;
     const filters = [...host.querySelectorAll('[data-journal-filter]')];
