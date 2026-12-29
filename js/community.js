@@ -80,7 +80,25 @@
  };
  function renderAnnouncements(rows){
   const host=$('#home-news');if(!host)return;
-  host.innerHTML=`<div class="card"><div class="row between"><h3>Comunicados oficiales</h3>${isAdmin()?'<button class="sm secondary" id="news-new">Nuevo comunicado</button>':''}</div>${rows.length?rows.map(a=>`<article class="official-news"><div class="row between"><h3>${a.pinned?'<span class="badge">Fijado</span> ':''}${esc(a.title)}</h3>${isAdmin()?`<span class="row"><button class="xs secondary" data-news-edit="${a.id}">Editar</button><button class="xs danger" data-news-delete="${a.id}">Eliminar</button></span>`:''}</div><div class="community-prose">${esc(a.body)}</div><div class="tiny muted mt">${date(a.created_at)} · ${esc(a.author_name||'Administración')}${a.updated_at!==a.created_at?' · editado':''}</div></article>`).join(''):empty('Todavía no hay comunicados oficiales.')}</div>`;
+  const admin = isAdmin();
+  const articles = rows.map(a => `<article class="official-news"${a.pinned ? ' data-pinned' : ''}>
+    ${a.pinned ? '<span class="badge news-pin">Fijado</span>' : ''}
+    <h3>${esc(a.title)}</h3>
+    <div class="community-prose">${esc(a.body)}</div>
+    <footer class="news-footer">
+      <div class="news-byline"><b>${esc(a.author_name || 'Administración')}</b>
+        <time datetime="${esc(a.created_at)}">${date(a.created_at)}</time>${a.updated_at !== a.created_at ? '<span>Editado</span>' : ''}
+      </div>
+      ${admin ? `<div class="news-actions"><button type="button" class="xs secondary" data-news-edit="${a.id}">Editar</button>
+        <button type="button" class="xs news-delete" data-news-delete="${a.id}">Eliminar</button></div>` : ''}
+    </footer>
+  </article>`).join('');
+  host.innerHTML = `<section class="card news-panel" aria-labelledby="news-title">
+    <header class="news-header"><h3 id="news-title">Comunicados oficiales</h3>
+      ${admin ? '<button type="button" class="sm secondary" id="news-new">Nuevo comunicado</button>' : ''}
+    </header>
+    <div class="news-list">${articles || empty('Todavía no hay comunicados oficiales.')}</div>
+  </section>`;
   if($('#news-new'))$('#news-new').onclick=()=>announcementModal();
   host.querySelectorAll('[data-news-edit]').forEach(b=>b.onclick=()=>announcementModal(rows.find(a=>a.id===b.dataset.newsEdit)));
   host.querySelectorAll('[data-news-delete]').forEach(b=>b.onclick=()=>U.confirmDo('¿Eliminar este comunicado?',async()=>{await rpc('announcement_delete',{p_id:b.dataset.newsDelete});renderAnnouncements((await feed()).announcements);}));

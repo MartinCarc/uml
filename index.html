@@ -5,6 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0A2A66">
   <title>UML</title>
+  <script>
+    (() => {
+      const key = 'uml-appearance';
+      const root = document.documentElement;
+      try {
+        if (localStorage.getItem(key) === 'dark') root.dataset.appearance = 'dark';
+      } catch {}
+      document.addEventListener('DOMContentLoaded', () => {
+        const select = document.getElementById('appearance-theme');
+        select.value = root.dataset.appearance === 'dark' ? 'dark' : 'light';
+        select.addEventListener('change', () => {
+          root.dataset.appearance = select.value;
+          try { localStorage.setItem(key, select.value); } catch {}
+        });
+      });
+    })();
+  </script>
   <link rel="icon" href="assets/logo.png">
   <link rel="apple-touch-icon" href="assets/logo.png">
   <link rel="manifest" href="manifest.json">
@@ -13,6 +30,7 @@
   <link rel="stylesheet" href="styles.css?v=panel-admin-1">
   <link rel="stylesheet" href="assets/market-update.css?v=reacciones-pases-1">
   <link rel="stylesheet" href="assets/season-stories.css?v=1">
+  <link rel="stylesheet" href="assets/appearance.css?v=1">
 </head>
 <body>
   <header class="topbar">
@@ -20,7 +38,12 @@
       <a class="brand" href="#/"><img src="assets/logo.png" alt="" onerror="this.outerHTML='<span class=logo-fallback>⚽</span>'"><span id="brand-name">UML</span></a>
       <div class="userbox" id="userbox"></div>
     </div>
-    <nav class="nav" id="nav"></nav>
+    <div class="topbar-navigation">
+      <nav class="nav" id="nav"></nav>
+      <label class="appearance-control" for="appearance-theme">Tema
+        <select id="appearance-theme"><option value="light">Claro</option><option value="dark">Oscuro</option></select>
+      </label>
+    </div>
   </header>
 
   <main id="app" class="container"><div class="loading">Cargando…</div></main>
@@ -36,17 +59,17 @@
   <script src="js/player-photos.js"></script>
   <script src="js/competition-theme.js"></script>
   <script src="js/sponsors.js?v=temporada-banco-1"></script>
-  <script src="js/pages.js?v=perfil-dt-1"></script>
+  <script src="js/pages.js?v=apariencia-1"></script>
   <script src="js/player-profile.js?v=player-profile-1"></script>
   <script src="js/market.js?v=bitacora-dt-1"></script>
   <script src="js/admin.js?v=panel-admin-1"></script>
   <script src="js/tactics.js?v=formacion-puestos-1"></script>
   <script src="js/option-file.js?v=of-alta-activa-1"></script>
   <script src="js/auctions.js?v=pases-comparador-subastas-1"></script>
-  <script src="js/community.js?v=calendario-cronicas-1"></script>
+  <script src="js/community.js?v=comunicados-1"></script>
   <script src="js/access-requests.js?v=access-approval-1"></script>
   <script src="js/bank.js?v=temporada-banco-1"></script>
-  <script src="js/season-stories.js?v=1"></script>
+  <script src="js/season-stories.js?v=apariencia-1"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

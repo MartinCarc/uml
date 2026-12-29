@@ -52,7 +52,7 @@
     const comps = S.competitions.map((c) => {
       const ms = S.matches.filter((m) => m.competition_id === c.id); const played = ms.filter((m) => m.status === 'played').length;
       const sub = c.kind === 'league' ? `${played} de ${ms.length} partidos · ${c.format?.rounds === 'single' ? 'Una rueda' : 'Ida y vuelta'}` : c.kind === 'cup' ? (ms.length ? `${STAGE[ms[ms.length - 1].stage] || ''} · ${played}/${ms.length}` : `${compClubs(c.id).length} equipos`) : 'Campeón de liga vs campeón de copa';
-      return `<a href="#/s/${S.sid}/${c.kind === 'league' ? 'tabla' : 'fixture'}/${c.id}" class="card tint" style="color:inherit;margin:0;display:flex;flex-direction:column;gap:6px"><span class="kicker">${c.kind === 'league' ? 'Liga' : c.kind === 'cup' ? 'Copa' : c.kind === 'supercup' ? 'Supercopa' : 'Promoción'}</span><span style="font-family:var(--display);font-size:22px;font-weight:700;color:var(--navy)">${esc(c.name)}</span><span class="small muted">${sub}</span><span>${statusBadge(c.status)}</span></a>`;
+      return `<a href="#/s/${S.sid}/${c.kind === 'league' ? 'tabla' : 'fixture'}/${c.id}" class="card tint competition-tile" data-sport="${U.competitionIdentity(c) || ''}" style="color:inherit;margin:0;display:flex;flex-direction:column;gap:6px"><span class="kicker">${c.kind === 'league' ? 'Liga' : c.kind === 'cup' ? 'Copa' : c.kind === 'supercup' ? 'Supercopa' : 'Promoción'}</span><span style="font-family:var(--display);font-size:22px;font-weight:700;color:var(--navy)">${esc(c.name)}</span><span class="small muted">${sub}</span><span>${statusBadge(c.status)}</span></a>`;
     }).join('');
     const recent = S.matches.filter((m) => m.status === 'played').sort((a, b) => (b.played_seq || 0) - (a.played_seq || 0)).slice(0, 5);
     const scorers = topList('goal', 5);
@@ -72,9 +72,9 @@
     const goals = matchGoals(m.id);
     const scorers = (cid) => goals.filter((e) => e.club_id === cid).map((e) => U.playerLabel(player(e.player_id)||{name:'Gol'}) + (e.type === 'own_goal' ? ' (e/c)' : '')).join(', ');
     const pens = played && m.home_pens != null ? `<div class="sub">(${m.home_pens}-${m.away_pens} pen.)</div>` : '';
-    return `<a class="match" href="#/s/${S.sid}/partido/${m.id}">
+    return `<a class="match" data-sport="${U.competitionIdentity(comp(m.competition_id)) || ''}" href="#/s/${S.sid}/partido/${m.id}">
       <div class="home"><div><div>${esc(h?.name || '?')}</div>${played && opts.scorers !== false ? `<div class="sub">${scorers(h?.id)}</div>` : ''}</div>${crest(h)}</div>
-      <div>${played ? `<div class="score">${m.home_goals} - ${m.away_goals}</div>${pens}` : '<div class="vs">vs</div>'}${opts.sub ? `<div class="sub center">${opts.sub(m)}</div>` : ''}${m.neutral_stadium ? `<div class="sub center">${esc(m.neutral_stadium)}</div>` : ''}${m.is_derby ? '<div class="center"><span class="badge amber">Clásico</span></div>' : ''}</div>
+      <div>${played ? `<div class="score">${m.home_goals} - ${m.away_goals}</div>${pens}` : '<div class="vs">vs.</div>'}${opts.sub ? `<div class="sub center">${opts.sub(m)}</div>` : ''}${m.neutral_stadium ? `<div class="sub center">${esc(m.neutral_stadium)}</div>` : ''}${m.is_derby ? '<div class="center"><span class="badge amber">Clásico</span></div>' : ''}</div>
       <div class="away">${crest(a)}<div><div>${esc(a?.name || '?')}</div>${played && opts.scorers !== false ? `<div class="sub">${scorers(a?.id)}</div>` : ''}</div></div></a>`;
   }
   U.matchRow = matchRow;
@@ -189,7 +189,7 @@
         ${m.neutral_stadium ? `<p class="center muted small mt"><b>${esc(m.neutral_stadium)}</b> · ${Number(m.neutral_capacity).toLocaleString('es-AR')} espectadores</p>` : ''}
         <div class="scorebox mt">
           <div style="display:flex;align-items:center;justify-content:flex-end;gap:14px;text-align:right"><div><div class="name">${esc(h?.name)}</div><div class="muted small">DT ${esc(managerName(h?.id))}</div></div>${crest(h, 'xl')}</div>
-          <div><div class="big">${played ? `${m.home_goals} – ${m.away_goals}` : 'vs'}</div>${played && m.home_pens != null ? `<div class="center muted small">Penales ${m.home_pens} – ${m.away_pens}</div>` : ''}</div>
+          <div><div class="big">${played ? `${m.home_goals} – ${m.away_goals}` : 'vs.'}</div>${played && m.home_pens != null ? `<div class="center muted small">Penales ${m.home_pens} – ${m.away_pens}</div>` : ''}</div>
           <div style="display:flex;align-items:center;gap:14px">${crest(a, 'xl')}<div><div class="name">${esc(a?.name)}</div><div class="muted small">DT ${esc(managerName(a?.id))}</div></div></div>
         </div>
         <div class="row mt" style="justify-content:center;gap:14px"><span class="small">${simNote}</span>${m.discord_url ? `<a class="btn sm" style="background:#123C8F" href="${esc(m.discord_url)}" target="_blank" rel="noopener">Ver capturas en Discord</a>` : ''}${m.locked ? '<span class="badge white">Cerrado por admin</span>' : ''}</div>
