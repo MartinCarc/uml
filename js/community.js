@@ -146,8 +146,10 @@
     ${next.length ? next.map(match => U.matchRow(match, { sub: item => esc(U.comp(item.competition_id)?.name) + ' · ' + esc(U.STAGE[item.stage] || item.stage) + ' ' + item.round })).join('') : empty('No hay partidos pendientes para mostrar.')}`}
     <div class="row mt"><a class="btn secondary sm" href="${link('calendario')}">Ver calendario</a><a href="${link('fixture')}">Ver fixture →</a></div>
   </section>`;
+  const marketStatus = S.season.market_open ? 'Mercado abierto' : 'Mercado cerrado';
+  const marketLabel = (S.season.market_label || '').trim();
   $('#home-market').innerHTML = `<section class="card"><h3>Mercado y subastas</h3>
-    <p><span class="badge ${S.season.market_open ? 'green' : 'red'}">${S.season.market_open ? 'Mercado abierto' : 'Mercado cerrado'}</span> ${esc(S.season.market_label || '')}</p>
+    <p><span class="badge ${S.season.market_open ? 'green' : 'red'}">${marketStatus}</span>${marketLabel && marketLabel.toLowerCase() !== marketStatus.toLowerCase() ? ' ' + esc(marketLabel) : ''}</p>
     ${S.season.market_opens_at ? `<p>Apertura: ${date(S.season.market_opens_at)}</p>` : ''}
     ${S.season.market_closes_at ? `<p>Cierre: ${date(S.season.market_closes_at)}</p>` : ''}
     <div id="home-auctions">Cargando subastas…</div>
