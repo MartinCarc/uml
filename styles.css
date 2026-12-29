@@ -186,7 +186,7 @@ form.narrow { max-width: 460px; }
 
 /* Sponsors y estadio: tarjetas y colores del diseño existente. */
 .sponsor-logo { display:block; width:160px; height:90px; object-fit:contain; object-position:left center; max-width:100%; }
-.stadium-photo { display:block; width:100%; max-height:280px; object-fit:cover; border-radius:10px; }
+.stadium-photo { display:block; width:min(100%, 480px); aspect-ratio:2 / 1; object-fit:contain; background:var(--tint); border-radius:10px; }
 details summary { cursor:pointer; color:var(--navy); font-weight:600; padding:8px 0; }
 
 /* Paletas inspiradas en los logos: solo durante la vista de una competencia. */
