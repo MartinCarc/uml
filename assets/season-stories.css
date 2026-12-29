@@ -41,6 +41,9 @@
 .story-event summary::-webkit-details-marker { display: none; }
 .story-event summary > span:last-child { text-align: right; }
 .story-event summary > span:nth-child(2) { overflow-wrap: anywhere; }
+#journal-items .story-event summary b:has(> .club) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; }
+#journal-items .story-event summary b > .club { min-width: 0; max-width: 100%; }
+#journal-items .story-event summary b > .club .crest { flex: none; }
 .story-event > div { border-top: 1px solid var(--line, #d5e1f2); padding: 8px 11px; }
 .story-event-mark { display: grid; place-items: center; min-width: 34px; min-height: 34px; border-radius: 7px; color: var(--navy); background: var(--tint, #e8effb); font-size: 10px; font-weight: 800; }
 .story-note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
