@@ -28,28 +28,6 @@
       </div>`;
   });
 
-  // ---------------- PERFIL ----------------
-  register('perfil', async (uid) => {
-    const id = uid || S.user?.id;
-    if (!id) { location.hash = '#/login'; return; }
-    const { data: p } = await sb().from('profiles').select('*').eq('id', id).single();
-    if (!p) return ($('#app').innerHTML = '<div class="empty">Usuario inexistente.</div>');
-    const mine = p.id === S.user?.id;
-    const { data: teams } = await sb().from('season_teams').select('*, seasons(name, status), clubs(name, color, crest_url)').eq('manager_id', id);
-    const { data: simMatches } = await sb().from('matches').select('id', { count: 'exact', head: true }).eq('simulator_id', id).eq('status', 'played');
-    $('#app').innerHTML = `
-      <div class="card navy"><div class="row" style="gap:20px">
-        <span class="avatar" style="width:84px;height:84px;font-size:32px;border:3px solid #fff">${p.avatar_url ? `<img src="${esc(p.avatar_url)}">` : esc(p.username.slice(0, 1).toUpperCase())}</span>
-        <div><h1 style="margin:0">${esc(p.username)}</h1><div class="muted">${esc([p.first_name, p.last_name].filter(Boolean).join(' '))}</div>
-        <div class="mt">${p.is_admin ? '<span class="badge white">admin</span> ' : ''}${p.is_simulator ? '<span class="badge white">simulador</span>' : ''}</div></div>
-        ${mine ? `<div class="row" style="margin-left:auto">${isAdmin() ? '<a class="btn secondary" href="#/clubes">Administrar clubes</a>' : ''}<button class="secondary" onclick="A.editProfile()">Editar perfil</button></div>` : ''}
-      </div></div>
-      <div class="grid c2">
-        <div class="card"><h3>Equipos dirigidos</h3>${teams?.length ? teams.map((t) => `<div class="list-item"><span class="club">${crest(t.clubs)}${esc(t.clubs?.name)}</span><span class="muted small">${esc(t.seasons?.name)} ${statusBadge(t.seasons?.status)}</span></div>`).join('') : '<div class="empty">Todavía no dirigió ningún equipo.</div>'}</div>
-        <div class="card"><h3>Actividad</h3><div class="grid c2"><div class="stat"><div class="v">${teams?.length || 0}</div><div class="l">Temporadas como DT</div></div><div class="stat"><div class="v">${simMatches?.count ?? 0}</div><div class="l">Partidos simulados</div></div></div></div>
-      </div>`;
-  });
-
   // ---------------- INICIO ----------------
   register('home', async () => {
     const seasons = await loadSeasons();

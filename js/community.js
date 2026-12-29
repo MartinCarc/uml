@@ -419,6 +419,7 @@
       <button class="xs secondary" data-turn-edit="${t.id}">Editar</button>
       ${pause&&active?`<button class="xs" data-turn-id="${t.id}" data-turn-action="complete_pause">Finalizar pausa</button>`:''}
     </div>`:''}
+    ${t.state==='completed'&&!pause?`<a class="btn xs secondary" href="${link('cronicas',t.id)}">Ver crónica</a>`:''}
     ${pause?'':`<div class="calendar-fixtures" id="turn-fixtures-${t.id}" ${isOpen?'':'hidden'}>${showTurnFixtures(t)}</div>`}
    </li>`;
   }).join('');

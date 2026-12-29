@@ -567,13 +567,14 @@
 
   // ---------------- MI EQUIPO ----------------
   const teamGroups = [
-    ['', [['resumen', 'Resumen']]],
+    ['', [['resumen', 'Resumen'], ['bitacora', 'Bitácora del DT']]],
     ['Equipo', [['plantel', 'Plantel'], ['formacion', 'Formación'], ['gimnasio', 'Gimnasio']]],
     ['Economía', [['caja', 'Libro de caja'], ['premios', 'Mis premios'], ['sponsor', 'Sponsor']]],
     ['Club', [['estadio', 'Estadio']]]
   ];
   const teamIcons = {
     resumen:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    bitacora:'M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h4',
     plantel:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-4 M16 3a4 4 0 0 1 0 8',
     formacion:'M5 3h14v18H5z M5 12h14 M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
     gimnasio:'M6 8h3v8H6z M15 8h3v8h-3z M9 12h6 M3 10v4 M21 10v4',
@@ -607,6 +608,7 @@
       </nav><div class="team-content" id="my-team-content"></div></div>`;
     const host = $('#my-team-content');
     const current = () => location.hash === hash && S.season === season && S.myClub === my && host.isConnected;
+    if (active === 'bitacora') return U.renderDtJournal(host);
     if (active === 'formacion') return U.renderFormation(my, host);
     if (active === 'premios') return U.renderMyPrizes(host);
     host.innerHTML = pageHead(title, 'Mi equipo');
